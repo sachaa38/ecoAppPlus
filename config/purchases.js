@@ -1,0 +1,76 @@
+import Purchases, { LOG_LEVEL } from 'react-native-purchases';
+
+const REVENUECAT_ANDROID_KEY = 'goog_TrnfmCChxAOchrtIJeAoEZoddOC'; // ← Ta clé RevenueCat
+
+export const configurePurchases = async () => {
+  try {
+    Purchases.setLogLevel(LOG_LEVEL.DEBUG); // Retirer en production
+    await Purchases.configure({ apiKey: REVENUECAT_ANDROID_KEY });
+    console.log('✅ RevenueCat configuré');
+  } catch (error) {
+    console.error('❌ Erreur RevenueCat:', error);
+  }
+};
+
+export const getOfferings = async () => {
+  try {
+    const offerings = await Purchases.getOfferings();
+    console.log(offerings)
+    if (offerings.current?.availablePackages?.length > 0) {
+      return offerings.current;
+    }
+    return null;
+  } catch (error) {
+    console.error('❌ Erreur offerings:', error);
+    return null;
+  }
+};
+
+export const purchasePackage = async (pkg) => {
+  try {
+    const { customerInfo } = await Purchases.purchasePackage(pkg);
+    return { success: true, customerInfo };
+  } catch (error) {
+    if (error.userCancelled) {
+      return { success: false, cancelled: true };
+    }
+    return { success: false, error: error.message };
+  }
+};
+
+export const restorePurchases = async () => {
+  try {
+    const customerInfo = await Purchases.restorePurchases();
+    return { success: true, customerInfo };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+};
+
+export const checkPremiumStatus = async () => {
+  try {
+    const customerInfo = await Purchases.getCustomerInfo();
+    return customerInfo.entitlements.active['premium'] !== undefined;
+  } catch (error) {
+    console.error('❌ Erreur check premium:', error);
+    return false;
+  }
+};
+
+// Ouvre la gestion d'abonnement Google Play
+export const openSubscriptionManagement = async () => {
+  try {
+    await Purchases.showManageSubscriptions();
+  } catch (error) {
+    // Fallback : ouvrir le Play Store manuellement
+    const { Linking } = require('react-native');
+    Linking.openURL('https://play.google.com/store/account/subscriptions');
+  }
+};
+
+export const setupPurchaseListener = (onPremiumChange) => {
+  Purchases.addCustomerInfoUpdateListener((customerInfo) => {
+    const isPremium = customerInfo.entitlements.active['premium'] !== undefined;
+    onPremiumChange(isPremium);
+  });
+};

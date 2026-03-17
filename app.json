@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ecoAppPlus",
+    "name": "Budget Manager",
     "slug": "ecoAppPlus",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,11 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.pipou38.ecoAppPlus",
+      "permissions": [
+        "com.android.vending.BILLING"
+      ]
     },
     "web": {
       "output": "static",
@@ -38,11 +42,19 @@
             "backgroundColor": "#000000"
           }
         }
-      ]
+      ],
+      "expo-secure-store",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0a31913f-9c59-40b1-a2dc-5785d88487ea"
+      }
     }
   }
 }
