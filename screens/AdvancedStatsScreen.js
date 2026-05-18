@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dimensions,
   ScrollView,
@@ -20,182 +20,276 @@ export default function AdvancedStatsScreen({ navigation }) {
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const transactions = useBudgetStore(state => state.transactions);
   const currentMonth = useBudgetStore(state => state.currentMonth);
-  const formatCurrency = useCurrencyFormatter()
-  const [selectedPeriod, setSelectedPeriod] = useState('3months'); // 3months, 6months, 1year
+  const formatCurrency = useCurrencyFormatter();
 
-  // const formatCurrency = (amount) => {
-  //   return new Intl.NumberFormat('fr-FR', {
-  //     style: 'currency',
-  //     currency: 'EUR',
-  //   }).format(amount);
-  // };
+  const [selectedPeriod, setSelectedPeriod] = useState('3months');
+  const [selectedEnvelope, setSelectedEnvelope] = useState(null);
+  const [selectedExpenseEnv, setSelectedExpenseEnv] = useState(null);
 
-  // Obtenir les données des derniers mois
-  const getLastMonths = (count) => {
-    const months = Object.keys(monthlyBudgets).sort().reverse();
-    return months.slice(0, count);
-  };
+  // ─── Helpers ───────────────────────────────────────────────────────────────
 
-  // Données pour le graphique d'évolution
-  const getEvolutionData = () => {
-    const monthCount = selectedPeriod === '3months' ? 3 : selectedPeriod === '6months' ? 6 : 12;
-    const months = getLastMonths(monthCount).reverse();
-    
-    const labels = months.map(m => {
-      const date = new Date(m + '-01');
-      return date.toLocaleDateString('fr-FR', { month: 'short' });
-    });
-    
-    const allocated = months.map(m => {
-      const budget = monthlyBudgets[m];
-      return budget?.envelopes.reduce((sum, env) => sum + env.allocatedAmount, 0) || 0;
-    });
-    
-    const spent = months.map(m => {
-      const budget = monthlyBudgets[m];
-      return budget?.envelopes.reduce((sum, env) => sum + env.spentAmount, 0) || 0;
-    });
+  // Retourne les N derniers mois passés/actuel (ordre décroissant)
+  const getLastMonths = useCallback((count) => {
+    const today = new Date().toISOString().slice(0, 7);
+    return Object.keys(monthlyBudgets)
+      .filter(month => month <= today)
+      .sort()
+      .reverse()
+      .slice(0, count);
+  }, [monthlyBudgets]);
 
+  const monthCount = useMemo(() => (
+    selectedPeriod === '3months' ? 3 : selectedPeriod === '6months' ? 6 : 12
+  ), [selectedPeriod]);
+
+  // ─── Liste des enveloppes du mois courant ──────────────────────────────────
+
+  const envelopesList = useMemo(
+    () => monthlyBudgets[currentMonth]?.envelopes || [],
+    [monthlyBudgets, currentMonth]
+  );
+
+  // Initialise les sélecteurs d'enveloppe au premier chargement / changement de mois
+  useEffect(() => {
+    if (envelopesList.length > 0) {
+      setSelectedEnvelope(prev => prev ?? envelopesList[0].id);
+      setSelectedExpenseEnv(prev => prev ?? envelopesList[0].id);
+    }
+  }, [currentMonth]); // dépendance stable
+
+  // ─── Données graphiques (mémoïsées) ────────────────────────────────────────
+
+  // Évolution globale alloué vs dépensé
+  const evolutionData = useMemo(() => {
+    const months = [...getLastMonths(monthCount)].reverse();
+    const labels = months.map(m =>
+      new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'short' })
+    );
+    const allocated = months.map(m =>
+      monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.allocatedAmount, 0) || 0
+    );
+    const spent = months.map(m =>
+      monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.spentAmount, 0) || 0
+    );
+    return {
+      labels,
+      datasets: [
+        { data: allocated, color: () => theme.primary, strokeWidth: 3 },
+        { data: spent,     color: () => theme.error,   strokeWidth: 3 },
+      ],
+      legend: ['Budget alloué', 'Dépensé'],
+    };
+  }, [selectedPeriod, monthlyBudgets, monthCount, theme]);
+
+  // Évolution d'une enveloppe spécifique
+  const envelopeEvolutionData = useMemo(() => {
+    if (!selectedEnvelope) return null;
+    const months = [...getLastMonths(monthCount)].reverse();
+    const labels = months.map(m =>
+      new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'short' })
+    );
     return {
       labels,
       datasets: [
         {
-          data: allocated,
-          color: (opacity = 1) => theme.primary,
-          strokeWidth: 3,
+          data: months.map(m =>
+            monthlyBudgets[m]?.envelopes.find(e => e.id === selectedEnvelope)?.allocatedAmount || 0
+          ),
+          color: () => theme.primary,
+          strokeWidth: 2,
         },
         {
-          data: spent,
-          color: (opacity = 1) => theme.error,
-          strokeWidth: 3,
+          data: months.map(m =>
+            monthlyBudgets[m]?.envelopes.find(e => e.id === selectedEnvelope)?.spentAmount || 0
+          ),
+          color: () => theme.error,
+          strokeWidth: 2,
         },
       ],
-      legend: ['Budget alloué', 'Dépensé'],
+      legend: ['Alloué', 'Dépensé'],
     };
-  };
+  }, [selectedEnvelope, selectedPeriod, monthlyBudgets, monthCount, theme]);
 
-  // Données pour le graphique par catégorie (mois actuel)
-  const getCategoryData = () => {
-    const currentBudget = monthlyBudgets[currentMonth];
-    if (!currentBudget) return { labels: [], datasets: [{ data: [] }] };
-
-    const envelopesWithSpending = currentBudget.envelopes
-      .filter(env => env.spentAmount > 0)
-      .sort((a, b) => b.spentAmount - a.spentAmount)
-      .slice(0, 5); // Top 5
-
+  // Dépenses moyennes par enveloppe (top 5)
+  const envelopesComparisonData = useMemo(() => {
+    const months = getLastMonths(monthCount);
+    const stats = {};
+    months.forEach(m => {
+      monthlyBudgets[m]?.envelopes.forEach(env => {
+        if (!stats[env.id]) stats[env.id] = { name: env.name, total: 0, count: 0 };
+        stats[env.id].total += env.spentAmount;
+        stats[env.id].count += 1;
+      });
+    });
+    const sorted = Object.values(stats)
+      .map(s => ({ name: s.name, average: s.total / s.count }))
+      .filter(e => e.average > 0)
+      .sort((a, b) => b.average - a.average)
+      .slice(0, 5);
     return {
-      labels: envelopesWithSpending.map(env => env.name),
-      datasets: [{
-        data: envelopesWithSpending.map(env => env.spentAmount),
-      }],
+      labels: sorted.map(e => e.name),
+      datasets: [{ data: sorted.map(e => e.average) }],
     };
-  };
+  }, [selectedPeriod, monthlyBudgets, monthCount]);
 
-  // Données pour le graphique circulaire (répartition)
-  const getPieChartData = () => {
-    const currentBudget = monthlyBudgets[currentMonth];
-    if (!currentBudget) return [];
+  // Taux de dépassement par enveloppe
+  const overspendingData = useMemo(() => {
+    const months = getLastMonths(monthCount);
+    const stats = {};
+    months.forEach(m => {
+      monthlyBudgets[m]?.envelopes.forEach(env => {
+        if (!stats[env.id]) stats[env.id] = { name: env.name, over: 0, total: 0 };
+        stats[env.id].total += 1;
+        if (env.spentAmount > env.allocatedAmount) stats[env.id].over += 1;
+      });
+    });
+    return Object.values(stats)
+      .map(s => ({ name: s.name, rate: (s.over / s.total) * 100 }))
+      .filter(e => e.rate > 0)
+      .sort((a, b) => b.rate - a.rate);
+  }, [selectedPeriod, monthlyBudgets, monthCount]);
 
+  // FIX: plus grosse dépense par enveloppe sur la période (logique clarifiée)
+  const biggestExpenses = useMemo(() => {
+    const months = getLastMonths(monthCount);
+    const topByEnvelope = {};
+    months.forEach(m => {
+      (transactions[m] || []).forEach(txn => {
+        if (!topByEnvelope[txn.envelopeId] || txn.amount > topByEnvelope[txn.envelopeId].amount) {
+          topByEnvelope[txn.envelopeId] = {
+            envelopeId: txn.envelopeId,
+            amount: txn.amount,
+            description: txn.description,
+            envelopeName:
+              monthlyBudgets[m]?.envelopes.find(e => e.id === txn.envelopeId)?.name || 'Inconnu',
+            month: m,
+          };
+        }
+      });
+    });
+    return Object.values(topByEnvelope).sort((a, b) => b.amount - a.amount);
+  }, [selectedPeriod, transactions, monthlyBudgets, monthCount]);
+
+  // Dépenses par catégorie (mois courant, top 5)
+  const categoryData = useMemo(() => {
+    const current = monthlyBudgets[currentMonth];
+    if (!current) return { labels: [], datasets: [{ data: [] }] };
+    const envelopes = current.envelopes
+      .filter(e => e.spentAmount > 0)
+      .sort((a, b) => b.spentAmount - a.spentAmount)
+      .slice(0, 5);
+    return {
+      labels: envelopes.map(e => e.name),
+      datasets: [{ data: envelopes.map(e => e.spentAmount) }],
+    };
+  }, [monthlyBudgets, currentMonth]);
+
+  // Répartition circulaire (mois courant, top 6)
+  const pieData = useMemo(() => {
+    const current = monthlyBudgets[currentMonth];
+    if (!current) return [];
     const colors = ['#6200EE', '#03DAC6', '#FF6F00', '#C51162', '#00BFA5', '#FFD600'];
-    
-    return currentBudget.envelopes
-      .filter(env => env.spentAmount > 0)
+    return current.envelopes
+      .filter(e => e.spentAmount > 0)
       .sort((a, b) => b.spentAmount - a.spentAmount)
       .slice(0, 6)
-      .map((env, index) => ({
+      .map((env, i) => ({
         name: env.name,
         amount: env.spentAmount,
-        color: colors[index],
+        color: colors[i],
         legendFontColor: theme.textSecondary,
         legendFontSize: 12,
       }));
-  };
+  }, [monthlyBudgets, currentMonth, theme]);
 
-  // Statistiques comparatives
-  const getComparativeStats = () => {
+  // Stats comparatives (mois courant vs précédent)
+  const comparativeStats = useMemo(() => {
     const months = getLastMonths(2);
     if (months.length < 2) return null;
-
-    const currentBudget = monthlyBudgets[months[0]];
-    const previousBudget = monthlyBudgets[months[1]];
-
-    const currentSpent = currentBudget?.envelopes.reduce((sum, env) => sum + env.spentAmount, 0) || 0;
-    const previousSpent = previousBudget?.envelopes.reduce((sum, env) => sum + env.spentAmount, 0) || 0;
-
-    const difference = currentSpent - previousSpent;
-    const percentageChange = previousSpent > 0 ? (difference / previousSpent) * 100 : 0;
-
+    const cur  = monthlyBudgets[months[0]]?.envelopes.reduce((s, e) => s + e.spentAmount, 0) || 0;
+    const prev = monthlyBudgets[months[1]]?.envelopes.reduce((s, e) => s + e.spentAmount, 0) || 0;
+    const diff = cur - prev;
     return {
-      currentSpent,
-      previousSpent,
-      difference,
-      percentageChange,
-      isIncrease: difference > 0,
+      currentSpent: cur,
+      previousSpent: prev,
+      difference: diff,
+      percentageChange: prev > 0 ? (diff / prev) * 100 : 0,
+      isIncrease: diff > 0,
     };
-  };
+  }, [monthlyBudgets]);
 
-  // Taux d'épargne moyen
-  const getSavingsRate = () => {
+  // Taux d'épargne moyen sur 3 derniers mois
+  const savingsRate = useMemo(() => {
     const months = getLastMonths(3);
-    let totalAllocated = 0;
-    let totalSpent = 0;
-
+    let allocated = 0, spent = 0;
     months.forEach(m => {
-      const budget = monthlyBudgets[m];
-      if (budget) {
-        totalAllocated += budget.envelopes.reduce((sum, env) => sum + env.allocatedAmount, 0);
-        totalSpent += budget.envelopes.reduce((sum, env) => sum + env.spentAmount, 0);
+      const b = monthlyBudgets[m];
+      if (b) {
+        allocated += b.envelopes.reduce((s, e) => s + e.allocatedAmount, 0);
+        spent     += b.envelopes.reduce((s, e) => s + e.spentAmount, 0);
       }
     });
+    return allocated > 0 ? ((allocated - spent) / allocated) * 100 : 0;
+  }, [monthlyBudgets]);
 
-    const savingsRate = totalAllocated > 0 ? ((totalAllocated - totalSpent) / totalAllocated) * 100 : 0;
-    return savingsRate;
-  };
+  // Budget restant ce mois (nouveau KPI)
+  const currentMonthRemaining = useMemo(() => {
+    const b = monthlyBudgets[currentMonth];
+    if (!b) return null;
+    const allocated = b.envelopes.reduce((s, e) => s + e.allocatedAmount, 0);
+    const spent     = b.envelopes.reduce((s, e) => s + e.spentAmount, 0);
+    return { allocated, spent, remaining: allocated - spent };
+  }, [monthlyBudgets, currentMonth]);
 
-  // Tendance des dépenses (croissante, stable, décroissante)
-  const getSpendingTrend = () => {
-    const months = getLastMonths(3);
+  // FIX: pas de mutation du tableau (spread avant reverse)
+  const spendingTrend = useMemo(() => {
+    const months = [...getLastMonths(3)].reverse(); // ✅ copie avant reverse
     if (months.length < 3) return 'insufficient';
-
-    const spending = months.reverse().map(m => {
-      const budget = monthlyBudgets[m];
-      return budget?.envelopes.reduce((sum, env) => sum + env.spentAmount, 0) || 0;
-    });
-
-    const trend1 = spending[1] - spending[0];
-    const trend2 = spending[2] - spending[1];
-
-    if (trend1 > 0 && trend2 > 0) return 'increasing';
-    if (trend1 < 0 && trend2 < 0) return 'decreasing';
+    const spending = months.map(m =>
+      monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.spentAmount, 0) || 0
+    );
+    const t1 = spending[1] - spending[0];
+    const t2 = spending[2] - spending[1];
+    if (t1 > 0 && t2 > 0) return 'increasing';
+    if (t1 < 0 && t2 < 0) return 'decreasing';
     return 'stable';
-  };
+  }, [monthlyBudgets]);
 
-  const evolutionData = getEvolutionData();
-  const categoryData = getCategoryData();
-  const pieData = getPieChartData();
-  const comparativeStats = getComparativeStats();
-  const savingsRate = getSavingsRate();
-  const spendingTrend = getSpendingTrend();
+  // Score de discipline budgétaire (nouveau)
+  const disciplineScore = useMemo(() => {
+    const months = getLastMonths(monthCount);
+    let ok = 0, total = 0;
+    months.forEach(m => {
+      monthlyBudgets[m]?.envelopes.forEach(env => {
+        total += 1;
+        if (env.spentAmount <= env.allocatedAmount) ok += 1;
+      });
+    });
+    return total > 0 ? Math.round((ok / total) * 100) : null;
+  }, [monthlyBudgets, monthCount]);
 
-  const chartConfig = {
+  // ─── Config chart ──────────────────────────────────────────────────────────
+
+  const chartConfig = useMemo(() => ({
     backgroundColor: theme.backgroundCard,
     backgroundGradientFrom: theme.backgroundCard,
     backgroundGradientTo: theme.backgroundCard,
     decimalPlaces: 0,
-    color: (opacity = 1) => theme.primary,
-    labelColor: (opacity = 1) => theme.textSecondary,
-    style: {
-      borderRadius: 16,
-    },
-    propsForBackButton: {
-      stroke: theme.textSecondary,
-    },
-  };
+    color: () => theme.primary,
+    labelColor: () => theme.textSecondary,
+    style: { borderRadius: 16 },
+  }), [theme]);
+
+  // ─── Render ────────────────────────────────────────────────────────────────
+
+  const renderEmptyState = (message) => (
+    <Text style={[styles.emptyState, { color: theme.textSecondary }]}>{message}</Text>
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView showsVerticalScrollIndicator={false}>
+
         {/* En-tête */}
         <View style={[styles.header, { backgroundColor: theme.backgroundHeader }]}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -206,10 +300,10 @@ export default function AdvancedStatsScreen({ navigation }) {
           </Text>
         </View>
 
-        {/* Indicateurs clés */}
+        {/* ── KPIs ── */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Indicateurs clés</Text>
-          
+
           <View style={styles.kpiGrid}>
             {/* Taux d'épargne */}
             <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
@@ -217,49 +311,74 @@ export default function AdvancedStatsScreen({ navigation }) {
               <Text style={[styles.kpiValue, { color: theme.text }]}>
                 {savingsRate.toFixed(1)}%
               </Text>
-              <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>
-                Taux d'épargne
-              </Text>
+              <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Taux d'épargne</Text>
             </View>
+
+            {/* Score de discipline (nouveau) */}
+            {disciplineScore !== null && (
+              <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
+                <Ionicons
+                  name="shield-checkmark"
+                  size={24}
+                  color={disciplineScore >= 75 ? theme.success : disciplineScore >= 50 ? theme.warning : theme.error}
+                />
+                <Text style={[styles.kpiValue, { color: theme.text }]}>
+                  {disciplineScore}/100
+                </Text>
+                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Score budget</Text>
+              </View>
+            )}
 
             {/* Tendance */}
             <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
-              <Ionicons 
-                name={
-                  spendingTrend === 'increasing' ? 'arrow-up' :
-                  spendingTrend === 'decreasing' ? 'arrow-down' : 'remove'
-                } 
-                size={24} 
-                color={
-                  spendingTrend === 'increasing' ? theme.error :
-                  spendingTrend === 'decreasing' ? theme.success : theme.warning
-                } 
+              <Ionicons
+                name={spendingTrend === 'increasing' ? 'arrow-up' : spendingTrend === 'decreasing' ? 'arrow-down' : 'remove'}
+                size={24}
+                color={spendingTrend === 'increasing' ? theme.error : spendingTrend === 'decreasing' ? theme.success : theme.warning}
               />
               <Text style={[styles.kpiValue, { color: theme.text }]}>
                 {spendingTrend === 'increasing' ? '↗' : spendingTrend === 'decreasing' ? '↘' : '→'}
               </Text>
-              <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>
-                Tendance
-              </Text>
+              <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Tendance</Text>
             </View>
+
+            {/* Budget restant ce mois (nouveau) */}
+            {currentMonthRemaining && (
+              <View style={[styles.kpiCard, styles.kpiCardWide, { backgroundColor: theme.backgroundCard }]}>
+                <Ionicons
+                  name="wallet"
+                  size={24}
+                  color={currentMonthRemaining.remaining >= 0 ? theme.success : theme.error}
+                />
+                <Text style={[styles.kpiValue, {
+                  color: currentMonthRemaining.remaining >= 0 ? theme.success : theme.error,
+                }]}>
+                  {formatCurrency(Math.abs(currentMonthRemaining.remaining))}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>
+                  {currentMonthRemaining.remaining >= 0 ? 'Restant ce mois' : 'Dépassement ce mois'}
+                </Text>
+                <Text style={[styles.kpiAmount, { color: theme.textSecondary }]}>
+                  {formatCurrency(currentMonthRemaining.spent)} / {formatCurrency(currentMonthRemaining.allocated)}
+                </Text>
+              </View>
+            )}
 
             {/* Comparaison au mois dernier */}
             {comparativeStats && (
               <View style={[styles.kpiCard, styles.kpiCardWide, { backgroundColor: theme.backgroundCard }]}>
-                <Ionicons 
-                  name={comparativeStats.isIncrease ? 'arrow-up' : 'arrow-down'} 
-                  size={24} 
-                  color={comparativeStats.isIncrease ? theme.error : theme.success} 
+                <Ionicons
+                  name={comparativeStats.isIncrease ? 'arrow-up' : 'arrow-down'}
+                  size={24}
+                  color={comparativeStats.isIncrease ? theme.error : theme.success}
                 />
-                <Text style={[styles.kpiValue, { 
-                  color: comparativeStats.isIncrease ? theme.error : theme.success 
+                <Text style={[styles.kpiValue, {
+                  color: comparativeStats.isIncrease ? theme.error : theme.success,
                 }]}>
                   {comparativeStats.isIncrease ? '+' : ''}
                   {comparativeStats.percentageChange.toFixed(1)}%
                 </Text>
-                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>
-                  vs mois dernier
-                </Text>
+                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>vs mois dernier</Text>
                 <Text style={[styles.kpiAmount, { color: theme.textSecondary }]}>
                   {formatCurrency(Math.abs(comparativeStats.difference))}
                 </Text>
@@ -268,14 +387,14 @@ export default function AdvancedStatsScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Sélecteur de période */}
+        {/* ── Sélecteur de période ── */}
         <View style={styles.periodSelector}>
           {['3months', '6months', '1year'].map((period) => (
             <TouchableOpacity
               key={period}
               style={[
                 styles.periodButton,
-                { 
+                {
                   backgroundColor: selectedPeriod === period ? theme.primary : theme.backgroundCard,
                   borderColor: theme.border,
                 },
@@ -284,7 +403,7 @@ export default function AdvancedStatsScreen({ navigation }) {
             >
               <Text style={[
                 styles.periodButtonText,
-                { color: selectedPeriod === period ? theme.textInverse : theme.text }
+                { color: selectedPeriod === period ? theme.textInverse : theme.text },
               ]}>
                 {period === '3months' ? '3 mois' : period === '6months' ? '6 mois' : '1 an'}
               </Text>
@@ -292,11 +411,9 @@ export default function AdvancedStatsScreen({ navigation }) {
           ))}
         </View>
 
-        {/* Graphique d'évolution */}
+        {/* ── Évolution globale ── */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>
-            Évolution du budget
-          </Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Évolution du budget</Text>
           <View style={[styles.chartCard, { backgroundColor: theme.backgroundCard }]}>
             <LineChart
               data={evolutionData}
@@ -306,58 +423,89 @@ export default function AdvancedStatsScreen({ navigation }) {
               bezier
               style={styles.chart}
               withInnerLines={false}
-              withOuterLines={true}
-              withVerticalLabels={true}
-              withHorizontalLabels={true}
-              formatYLabel={(value) => 
-              value >= 1000 
-                ? `${(value / 1000).toFixed(1).replace('.0', '')}k` 
-                : value.toString()
-            }
+              formatYLabel={(v) => v >= 1000 ? `${(v / 1000).toFixed(1).replace('.0', '')}k` : v.toString()}
             />
-            <View style={styles.chartLegend}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: theme.primary }]} />
-                <Text style={[styles.legendText, { color: theme.textSecondary }]}>
-                  Budget alloué
-                </Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: theme.error }]} />
-                <Text style={[styles.legendText, { color: theme.textSecondary }]}>
-                  Dépensé
-                </Text>
-              </View>
-            </View>
           </View>
         </View>
 
-        {/* Graphique par catégorie */}
-        {categoryData.labels.length > 0 && (
+        {/* ── Évolution par enveloppe ── */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Évolution par enveloppe</Text>
+
+          {envelopesList.length > 0 ? (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.envelopeSelector}>
+                {envelopesList.map((env) => (
+                  <TouchableOpacity
+                    key={env.id}
+                    style={[
+                      styles.envelopeChip,
+                      {
+                        backgroundColor: selectedEnvelope === env.id ? theme.primary : theme.backgroundCard,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    onPress={() => setSelectedEnvelope(env.id)}
+                  >
+                    <Text style={styles.envelopeChipEmoji}>{env.icon}</Text>
+                    <Text style={[
+                      styles.envelopeChipText,
+                      { color: selectedEnvelope === env.id ? theme.textInverse : theme.text },
+                    ]}>
+                      {env.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {envelopeEvolutionData && (
+                <View style={[styles.chartCard, { backgroundColor: theme.backgroundCard, marginTop: 12 }]}>
+                  <LineChart
+                    data={envelopeEvolutionData}
+                    width={width - 64}
+                    height={220}
+                    chartConfig={chartConfig}
+                    bezier
+                    style={styles.chart}
+                    withInnerLines={false}
+                    formatYLabel={(v) => v >= 1000 ? `${(v / 1000).toFixed(1).replace('.0', '')}k` : v.toString()}
+                  />
+                </View>
+              )}
+            </>
+          ) : renderEmptyState("Aucune enveloppe disponible pour ce mois.")}
+        </View>
+
+        {/* ── Dépenses moyennes par enveloppe ── */}
+        {envelopesComparisonData.labels.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Top 5 des catégories
+              Dépenses moyennes par enveloppe
             </Text>
             <View style={[styles.chartCard, { backgroundColor: theme.backgroundCard }]}>
-              <BarChart
-                data={categoryData}
-                width={width - 64}
-                height={220}
-                chartConfig={chartConfig}
-                style={styles.chart}
-                showValuesOnTopOfBars={true}
-                fromZero={true}
-                formatYLabel={(value) => `${(value / 1000).toFixed(0)}k`}
-              />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <BarChart
+                  data={envelopesComparisonData}
+                  width={Math.max(width - 64, envelopesComparisonData.labels.length * 60)}
+                  height={220}
+                  chartConfig={chartConfig}
+                  yLabelsOffset={30}
+                  style={{ ...styles.chart, paddingRight: 50, borderRadius: 16 }}
+                  showValuesOnTopOfBars
+                  fromZero
+                  formatYLabel={(v) => `${(v / 1000).toFixed(0)}k`}
+                  flatColor
+                />
+              </ScrollView>
             </View>
           </View>
-        )}
+        ) : null}
 
-        {/* Graphique circulaire */}
-        {pieData.length > 0 && (
+        {/* ── Répartition circulaire ── */}
+        {pieData.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Répartition des dépenses
+              Répartition des dépenses (ce mois)
             </Text>
             <View style={[styles.chartCard, { backgroundColor: theme.backgroundCard }]}>
               <PieChart
@@ -372,28 +520,112 @@ export default function AdvancedStatsScreen({ navigation }) {
               />
             </View>
           </View>
+        ) : (
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Répartition des dépenses (ce mois)
+            </Text>
+            {renderEmptyState("Aucune dépense enregistrée ce mois.")}
+          </View>
         )}
 
-        {/* Analyse détaillée */}
+        {/* ── Plus grosses dépenses par catégorie ── */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            Plus grosses dépenses par catégorie
+          </Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={[styles.envelopeSelector, { marginBottom: 15 }]}
+          >
+            {envelopesList.map((env) => (
+              <TouchableOpacity
+                key={env.id}
+                style={[
+                  styles.envelopeChip,
+                  {
+                    backgroundColor: selectedExpenseEnv === env.id ? theme.primary : theme.backgroundCard,
+                    borderColor: theme.border,
+                  },
+                ]}
+                onPress={() => setSelectedExpenseEnv(env.id)}
+              >
+                <Text style={styles.envelopeChipEmoji}>{env.icon}</Text>
+                <Text style={[
+                  styles.envelopeChipText,
+                  { color: selectedExpenseEnv === env.id ? theme.textInverse : theme.text },
+                ]}>
+                  {env.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {biggestExpenses.filter(exp => exp.envelopeId === selectedExpenseEnv).length > 0 ? (
+            <View style={[styles.statsCard, { backgroundColor: theme.backgroundCard }]}>
+              {biggestExpenses
+                .filter(exp => selectedExpenseEnv === null || exp.envelopeId === selectedExpenseEnv)
+                // FIX: clé unique stable (envelopeId) au lieu de index
+                .map((expense) => (
+                  <View
+                    key={expense.envelopeId}
+                    style={[styles.bigExpenseItem, { borderBottomColor: theme.divider }]}
+                  >
+                    <View style={styles.bigExpenseLeft}>
+                      <Text style={[styles.bigExpenseEnv, { color: theme.primary, fontWeight: 'bold' }]}>
+                        {expense.envelopeName}
+                      </Text>
+                      <Text style={[styles.bigExpenseDesc, { color: theme.text }]} numberOfLines={1}>
+                        {expense.description}
+                      </Text>
+                      <Text style={[styles.bigExpenseMonth, { color: theme.textSecondary, fontSize: 11 }]}>
+                        {new Date(expense.month + '-01').toLocaleDateString('fr-FR', {
+                          month: 'long',
+                          year: 'numeric',
+                        })}
+                      </Text>
+                    </View>
+                    <View style={styles.bigExpenseRight}>
+                      <Text style={[styles.bigExpenseAmount, { color: theme.error, fontWeight: 'bold' }]}>
+                        {formatCurrency(expense.amount)}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+            </View>
+          ) : renderEmptyState("Aucune dépense trouvée pour cette catégorie.")}
+        </View>
+
+        {/* ── Analyse & recommandations ── */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Analyse et recommandations
           </Text>
-          
+
           <View style={[styles.analysisCard, { backgroundColor: theme.backgroundCard }]}>
             <View style={[styles.analysisHeader, { borderBottomColor: theme.divider }]}>
               <Ionicons name="bulb" size={24} color={theme.warning} />
-              <Text style={[styles.analysisTitle, { color: theme.text }]}>
-                Recommandations
-              </Text>
+              <Text style={[styles.analysisTitle, { color: theme.text }]}>Recommandations</Text>
             </View>
-            
+
             <View style={styles.analysisContent}>
-              {savingsRate < 10 && (
+              {/* Pas assez de données */}
+              {spendingTrend === 'insufficient' && (
+                <View style={styles.recommendationItem}>
+                  <Ionicons name="information-circle" size={20} color={theme.textSecondary} />
+                  <Text style={[styles.recommendationText, { color: theme.text }]}>
+                    Pas encore assez de données. Continuez à enregistrer vos dépenses pour obtenir des recommandations personnalisées.
+                  </Text>
+                </View>
+              )}
+
+              {savingsRate < 10 && spendingTrend !== 'insufficient' && (
                 <View style={styles.recommendationItem}>
                   <Ionicons name="alert-circle" size={20} color={theme.error} />
                   <Text style={[styles.recommendationText, { color: theme.text }]}>
-                    Votre taux d'épargne est faible ({savingsRate.toFixed(1)}%). 
+                    Votre taux d'épargne est faible ({savingsRate.toFixed(1)}%).
                     Essayez de réduire vos dépenses dans les catégories les plus coûteuses.
                   </Text>
                 </View>
@@ -403,7 +635,7 @@ export default function AdvancedStatsScreen({ navigation }) {
                 <View style={styles.recommendationItem}>
                   <Ionicons name="checkmark-circle" size={20} color={theme.success} />
                   <Text style={[styles.recommendationText, { color: theme.text }]}>
-                    Excellent ! Vous épargnez {savingsRate.toFixed(1)}% de votre budget. 
+                    Excellent ! Vous épargnez {savingsRate.toFixed(1)}% de votre budget.
                     Continuez sur cette lancée !
                   </Text>
                 </View>
@@ -413,8 +645,7 @@ export default function AdvancedStatsScreen({ navigation }) {
                 <View style={styles.recommendationItem}>
                   <Ionicons name="trending-up" size={20} color={theme.warning} />
                   <Text style={[styles.recommendationText, { color: theme.text }]}>
-                    Vos dépenses sont en hausse. Pensez à réviser votre budget 
-                    pour le mois prochain.
+                    Vos dépenses sont en hausse. Pensez à réviser votre budget pour le mois prochain.
                   </Text>
                 </View>
               )}
@@ -427,44 +658,53 @@ export default function AdvancedStatsScreen({ navigation }) {
                   </Text>
                 </View>
               )}
+
+              {disciplineScore !== null && disciplineScore < 60 && (
+                <View style={styles.recommendationItem}>
+                  <Ionicons name="shield" size={20} color={theme.error} />
+                  <Text style={[styles.recommendationText, { color: theme.text }]}>
+                    Score de discipline à {disciplineScore}/100. Plus de {100 - disciplineScore}% de vos enveloppes ont dépassé leur budget sur la période.
+                  </Text>
+                </View>
+              )}
+
+              {overspendingData.length > 0 && (
+                <View style={styles.recommendationItem}>
+                  <Ionicons name="warning" size={20} color={theme.error} />
+                  <Text style={[styles.recommendationText, { color: theme.text }]}>
+                    Attention : {overspendingData[0].name} est régulièrement en dépassement
+                    ({overspendingData[0].rate.toFixed(0)}%). Envisagez d'augmenter son budget alloué.
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
         </View>
+
+        <View style={{ height: 40 }} />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 20,
     paddingTop: 60,
   },
-  backButton: {
-    marginRight: 16,
+  backButton: { marginRight: 16 },
+  headerTitle: { fontSize: 24, fontWeight: 'bold' },
+  section: { padding: 16 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
+  emptyState: {
+    textAlign: 'center',
+    marginTop: 10,
+    fontStyle: 'italic',
   },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  section: {
-    padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   kpiCard: {
     flex: 1,
     minWidth: '45%',
@@ -477,22 +717,10 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  kpiCardWide: {
-    minWidth: '100%',
-  },
-  kpiValue: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginTop: 8,
-  },
-  kpiLabel: {
-    fontSize: 12,
-    marginTop: 4,
-  },
-  kpiAmount: {
-    fontSize: 14,
-    marginTop: 4,
-  },
+  kpiCardWide: { minWidth: '100%' },
+  kpiValue: { fontSize: 24, fontWeight: 'bold', marginTop: 8 },
+  kpiLabel: { fontSize: 12, marginTop: 4 },
+  kpiAmount: { fontSize: 14, marginTop: 4 },
   periodSelector: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -506,10 +734,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
   },
-  periodButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
+  periodButtonText: { fontSize: 14, fontWeight: '600' },
+  envelopeSelector: { marginBottom: 8 },
+  envelopeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginRight: 8,
+    borderWidth: 1,
   },
+  envelopeChipEmoji: { fontSize: 16, marginRight: 6 },
+  envelopeChipText: { fontSize: 14, fontWeight: '600' },
   chartCard: {
     borderRadius: 12,
     padding: 16,
@@ -519,28 +756,28 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  chart: {
-    borderRadius: 16,
+  chart: { borderRadius: 16 },
+  statsCard: {
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  chartLegend: {
+  bigExpenseItem: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 16,
-    gap: 24,
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  legendDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginRight: 8,
-  },
-  legendText: {
-    fontSize: 12,
-  },
+  bigExpenseLeft: { flex: 1 },
+  bigExpenseRight: { justifyContent: 'center', marginLeft: 8 }, // FIX: style complété
+  bigExpenseMonth: { fontSize: 11, textTransform: 'uppercase', marginBottom: 4 },
+  bigExpenseDesc: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
+  bigExpenseEnv: { fontSize: 12 },
+  bigExpenseAmount: { fontSize: 16, fontWeight: 'bold' },
   analysisCard: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -556,22 +793,8 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
   },
-  analysisTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginLeft: 12,
-  },
-  analysisContent: {
-    padding: 16,
-  },
-  recommendationItem: {
-    flexDirection: 'row',
-    marginBottom: 16,
-  },
-  recommendationText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    marginLeft: 12,
-  },
+  analysisTitle: { fontSize: 16, fontWeight: 'bold', marginLeft: 12 },
+  analysisContent: { padding: 16 },
+  recommendationItem: { flexDirection: 'row', marginBottom: 16 },
+  recommendationText: { flex: 1, fontSize: 14, lineHeight: 20, marginLeft: 12 },
 });

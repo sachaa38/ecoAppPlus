@@ -70,15 +70,27 @@ export const ThemeProvider = ({ children }) => {
   const darkMode = useSettingsStore(state => state.darkMode);
   const customTheme = useSettingsStore(state => state.customTheme);
   
-  const [currentTheme, setCurrentTheme] = useState(
-    customTheme || (darkMode ? darkTheme : lightTheme)
-  );
+const getActiveTheme = () => {
+    // 1. PRIORITÉ ABSOLUE : Si le mode nuit est activé, on force darkTheme
+    if (darkMode) {
+      return darkTheme;
+    }
+    
+    // 2. Si mode nuit OFF, on regarde s'il y a un thème personnalisé
+    if (customTheme) {
+      return customTheme;
+    }
+    
+    // 3. Par défaut (ni nuit, ni custom), on met le lightTheme
+    return lightTheme;
+  };
 
-  // ← AJOUTER : Mettre à jour le thème quand darkMode ou customTheme change
+  const [currentTheme, setCurrentTheme] = useState(getActiveTheme());
+
   useEffect(() => {
-    setCurrentTheme(customTheme || (darkMode ? darkTheme : lightTheme));
+    setCurrentTheme(getActiveTheme());
   }, [darkMode, customTheme]);
-
+  
   return (
     <ThemeContext.Provider value={currentTheme}>
       {children}

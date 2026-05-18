@@ -47,13 +47,26 @@ export const restorePurchases = async () => {
   }
 };
 
+// export const checkPremiumStatus = async () => {
+//   try {
+//     const customerInfo = await Purchases.getCustomerInfo();
+//     return customerInfo.entitlements.active['premium'] !== undefined;
+//   } catch (error) {
+//     console.error('❌ Erreur check premium:', error);
+//     return false;
+//   }
+// };
+
 export const checkPremiumStatus = async () => {
   try {
     const customerInfo = await Purchases.getCustomerInfo();
-    return customerInfo.entitlements.active['premium'] !== undefined;
+    const isPremium = customerInfo.entitlements.active['premium'] !== undefined;
+    console.log('✅ Entitlements actifs:', Object.keys(customerInfo.entitlements.active));
+    return isPremium;
   } catch (error) {
     console.error('❌ Erreur check premium:', error);
-    return false;
+    // ✅ Ne pas retourner false par défaut — laisser le caller gérer le fallback
+    throw error; // On propage pour que le catch du layout prenne la main
   }
 };
 

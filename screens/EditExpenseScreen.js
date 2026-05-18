@@ -2,16 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 import { useBudgetStore } from '../store/budgetStore';
@@ -53,8 +53,7 @@ export default function EditExpenseScreen({ navigation, route }) {
   const isFormValid = amount && 
     !isNaN(parseFloat(amount)) && 
     parseFloat(amount) > 0 && 
-    selectedEnvelope && 
-    description.trim();
+    selectedEnvelope 
 
   useEffect(() => {
     navigation.setOptions({
@@ -105,10 +104,10 @@ export default function EditExpenseScreen({ navigation, route }) {
       return;
     }
 
-    if (!description.trim()) {
-      Alert.alert('Erreur', 'Veuillez saisir une description');
-      return;
-    }
+    // if (!description.trim()) {
+    //   Alert.alert('Erreur', 'Veuillez saisir une description');
+    //   return;
+    // }
 
     await updateExpense(
       transactionId,

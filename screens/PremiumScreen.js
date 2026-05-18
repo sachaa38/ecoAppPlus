@@ -327,7 +327,7 @@ const loadOfferings = async () => {
                   {isYearly && (
                     <View style={[styles.planBadge, { backgroundColor: theme.success }]}>
                       <Text style={[styles.planBadgeText, { color: theme.textInverse }]}>
-                        Économisez 33%
+                        Économisez 30%
                       </Text>
                     </View>
                   )}
@@ -339,7 +339,8 @@ const loadOfferings = async () => {
                       </Text>
                       {isYearly && (
                         <Text style={[styles.planSavings, { color: theme.success }]}>
-                          Soit 3,33 €/mois
+                          Soit plus de 10 € sur 12 mois
+                      
                         </Text>
                       )}
                     </View>
@@ -366,8 +367,8 @@ const loadOfferings = async () => {
           // Fallback si pas de connexion : afficher les prix statiques
           <View style={styles.plansSection}>
             {[
-              { id: 'monthly', name: 'Mensuel', price: '4,99 €', period: 'mois' },
-              { id: 'yearly', name: 'Annuel', price: '39,99 €', period: 'an', badge: 'Économisez 33%' },
+              { id: 'monthly', name: 'Mensuel', price: '2,99 €', period: 'mois' },
+              { id: 'yearly', name: 'Annuel', price: '24,99 €', period: 'an', badge: 'Économisez 33%' },
             ].map(plan => (
               <TouchableOpacity
                 key={plan.id}

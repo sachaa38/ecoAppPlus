@@ -325,6 +325,7 @@ const handleClearData = () => {
             subtitle="Choisir vos couleurs"
             isPremiumFeature={true}
             onPress={!isPremium ? navigateToPremium : () => navigation.navigate('ThemeCustomization')}
+           
           />
         </View>
 

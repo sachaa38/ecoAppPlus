@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -23,10 +23,10 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
   const deleteEnvelope = useBudgetStore(state => state.deleteEnvelope);
   const modifierEnvelope = useBudgetStore(state => state.updateEnvelope)
   const toggleEnvelopeRollover = useBudgetStore(state => state.toggleEnvelopeRollover);
-   const deleteExpense = useBudgetStore(state => state.deleteExpense);
+  const deleteExpense = useBudgetStore(state => state.deleteExpense);
   const formatCurrency = useCurrencyFormatter()
-
-  const { navigateToAddExpense } = useAppNavigation();
+  const { navigateToAddExpense, navigateToEditExpense } = useAppNavigation();
+  const [handleAllShow, setHandleAllShow] = useState(false)
 
   const currentBudget = monthlyBudgets[currentMonth];
   const envelope = currentBudget?.envelopes.find(e => e.id === envelopeId);
@@ -123,6 +123,13 @@ const handleModifier = () => {
     : 0;
 
   const lastTransaction = envelopeTransactions[0];
+
+ const transactionsOrdered = [...envelopeTransactions];
+
+// On décide quoi afficher
+const transactionsToDisplay = handleAllShow 
+  ? transactionsOrdered 
+  : transactionsOrdered.slice(0, 3);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -292,65 +299,94 @@ const handleModifier = () => {
 
         {/* Historique des transactions */}
         <View style={styles.transactionsSection}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+          {/* <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Transactions récentes
           </Text>
+          <TouchableOpacity
+          style={styles.boutonShowAll}
+          onPress={() => setHandleAllShow(!handleAllShow)}
+          >
+            <Text>{handleAllShow ? "Réduire" : "Tout afficher"}</Text>
+          </TouchableOpacity> */}
+          <View style={styles.sectionHeader}>
+  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+    Transactions récentes
+  </Text>
+  
+  {envelopeTransactions.length > 3 && (
+    <TouchableOpacity
+      style={styles.boutonShowAll}
+      onPress={() => setHandleAllShow(!handleAllShow)}
+    >
+      <Text style={[styles.boutonShowAllText, { color: theme.primary }]}>
+        {handleAllShow ? "Réduire" : "Tout afficher"}
+      </Text>
+    </TouchableOpacity>
+  )}
+</View>
           
           {envelopeTransactions.length > 0 ? (
-            envelopeTransactions.map((transaction) => (
-              <View 
-                key={transaction.id} 
-                style={[styles.transactionCard, { backgroundColor: theme.backgroundCard }]}
-              >
-                <View style={styles.transactionLeft}>
-                  <View style={[
-                    styles.transactionIcon,
-                    { backgroundColor: envelope.color + '20' }
-                  ]}>
-                    <Ionicons name="cart" size={20} color={envelope.color} />
-                  </View>
-                  <View style={styles.transactionInfo}>
-                    <Text style={[styles.transactionDescription, { color: theme.text }]}>
-                      {transaction.description}
-                    </Text>
-                    <Text style={[styles.transactionDate, { color: theme.textSecondary }]}>
-                      {formatDate(transaction.date)}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={[styles.transactionAmount, { color: theme.error }]}>
-                  -{formatCurrency(transaction.amount)}
-                </Text>
-                  <TouchableOpacity 
-                  style={styles.deleteButtonTransaction}
-                  onPress={() => {
-                    // On utilise l'API native Alert
-                    Alert.alert(
-                      "Supprimer la transaction", // Titre
-                      `Voulez-vous vraiment supprimer "${transaction.description}" ?`, // Message
-                      [
-                        {
-                          text: "Annuler",
-                          style: "cancel" // Bouton gris/neutre
-                        },
-                        {
-                          text: "Supprimer",
-                          onPress: () => {
-                            deleteExpense(transaction.id, transaction.envelopeId, transaction.amount);
-                          },
-                          style: "destructive" // Texte rouge sur iOS
-                        }
-                      ]
-                    );
-                  }}
-                >
-                  <Ionicons name="trash-outline" size={18} color="#F44336" />
-                </TouchableOpacity>
-             
+  transactionsToDisplay.map((transaction) => (
+    <View 
+      key={transaction.id} 
+      style={[styles.transactionCard, { backgroundColor: theme.backgroundCard }]}
+    >
+      <TouchableOpacity 
+        style={styles.transactionMain}
+        onPress={() => navigateToEditExpense(transaction.id)}
+        activeOpacity={0.7}
+      >
+        <View style={styles.transactionLeft}>
+          <View style={[
+            styles.transactionIcon,
+            { backgroundColor: envelope.color + '20' }  // ✅ Utiliser l'enveloppe actuelle
+          ]}>
+            <Text style={styles.transactionEmoji}>{envelope.icon}</Text>  {/* ✅ Icône de l'enveloppe */}
+          </View>
+          
+          <View style={styles.transactionInfo}>
+            <Text style={[styles.transactionDescription, { color: theme.text }]}>
+              {transaction.description}
+            </Text>
+            <View style={styles.transactionMeta}>
+              <Text style={[styles.transactionDate, { color: theme.textSecondary }]}>
+                {formatDate(transaction.date)}
+              </Text>
+            </View>
+          </View>
+        </View>
   
-                
-              </View>
-            ))
+        <View style={styles.transactionRight}>
+          <Text style={[styles.transactionAmount, { color: theme.error }]}>
+            -{formatCurrency(transaction.amount)}
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
+        </View>
+      </TouchableOpacity>
+  
+      {/* Bouton supprimer */}
+      <TouchableOpacity 
+        style={[styles.deleteButtonTransaction, { backgroundColor: theme.errorLight }]}  // ✅ Nouveau nom de style
+        onPress={() => {
+          Alert.alert(
+            "Supprimer la transaction",
+            `Voulez-vous vraiment supprimer "${transaction.description}" ?`,
+            [
+              { text: "Annuler", style: "cancel" },
+              {
+                text: "Supprimer",
+                onPress: () => deleteExpense(transaction.id, transaction.envelopeId, transaction.amount),
+                style: "destructive"
+              }
+            ]
+          );
+        }}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      >
+        <Ionicons name="trash-outline" size={18} color={theme.error} />
+      </TouchableOpacity>
+    </View>
+  ))
           ) : (
             <View style={[styles.emptyTransactions, { backgroundColor: theme.backgroundCard }]}>
               <Ionicons name="receipt-outline" size={48} color={theme.textLight} />
@@ -367,33 +403,34 @@ const handleModifier = () => {
         {/* Actions */}
         
           <View style={styles.actionsSection}>
-            {!envelope.isDefault && (
-            <TouchableOpacity
-              style={[styles.deleteButton, { 
-                backgroundColor: theme.backgroundCard,
-                borderColor: theme.error 
-              }]}
-              onPress={handleDelete}
-            >
-              <Ionicons name="trash-outline" size={20} color={theme.error} />
-              <Text style={[styles.deleteButtonText, { color: theme.error }]}>
-                Supprimer cette enveloppe
-              </Text>
-            </TouchableOpacity>
-            )}
-             <TouchableOpacity
-              style={[styles.deleteButton, { 
-                backgroundColor: theme.backgroundCard,
-                borderColor: theme.success 
-              }]}
-              onPress={handleModifier}
-            >
-              <Ionicons name="create-outline" size={20} color={theme.success} />
-              <Text style={[styles.deleteButtonText, { color: theme.success }]}>
-                Modifier cette enveloppe
-              </Text>
-            </TouchableOpacity>
-          </View>
+  {!envelope.isDefault && (
+    <TouchableOpacity
+      style={[styles.actionButton, { 
+        backgroundColor: theme.backgroundCard,
+        borderColor: theme.error 
+      }]}
+      onPress={handleDelete}
+    >
+      <Ionicons name="trash-outline" size={20} color={theme.error} />
+      <Text style={[styles.actionButtonText, { color: theme.error }]}>
+        Supprimer cette enveloppe
+      </Text>
+    </TouchableOpacity>
+  )}
+  
+  <TouchableOpacity
+    style={[styles.actionButton, { 
+      backgroundColor: theme.backgroundCard,
+      borderColor: theme.success 
+    }]}
+    onPress={handleModifier}
+  >
+    <Ionicons name="create-outline" size={20} color={theme.success} />
+    <Text style={[styles.actionButtonText, { color: theme.success }]}>
+      Modifier cette enveloppe
+    </Text>
+  </TouchableOpacity>
+</View>
         
 
         <View style={{ height: 40 }} />
@@ -552,10 +589,16 @@ const styles = StyleSheet.create({
   statsSection: {
     padding: 16,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    marginBottom: 12,
+    // marginBottom: 12,
   },
   statsCard: {
     borderRadius: 12,
@@ -591,77 +634,131 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  
   transactionsSection: {
     padding: 16,
     paddingTop: 0,
   },
+  
   transactionCard: {
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 8,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'stretch',
+    borderRadius: 12,
+    marginBottom: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
+    overflow: 'hidden',
   },
+  
+  transactionMain: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+  },
+  
   transactionLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
   },
+  
   transactionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
+  
+  transactionEmoji: {
+    fontSize: 20,
+  },
+  
   transactionInfo: {
     flex: 1,
   },
+  
   transactionDescription: {
     fontSize: 15,
     fontWeight: '600',
-    marginBottom: 2,
+    marginBottom: 4,
   },
+  
+  transactionMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  
+  transactionEnvelope: {
+    fontSize: 12,
+  },
+  
+  metaDot: {
+    fontSize: 12,
+    marginHorizontal: 4,
+  },
+  
   transactionDate: {
     fontSize: 12,
-    textTransform: 'capitalize',
   },
+  
+  transactionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  
   transactionAmount: {
     fontSize: 16,
     fontWeight: 'bold',
-    paddingRight: 10,
   },
+  
+  chevron: {
+    opacity: 0.4,
+  },
+  
+  // Bouton supprimer dans la carte
+ // Dans les styles, remplace deleteButton et ajoute deleteButtonTransaction
+deleteButtonTransaction: {
+   width: 44,
+  // height: '100%',
+  justifyContent: 'center',
+  alignItems: 'center',
+  marginLeft: 'auto',
+},
+  
   emptyTransactions: {
     borderRadius: 12,
     padding: 40,
     alignItems: 'center',
   },
+  
   emptyText: {
     fontSize: 14,
     marginTop: 12,
     fontWeight: '600',
   },
+  
   emptySubtext: {
     fontSize: 12,
     marginTop: 4,
     textAlign: 'center',
   },
+  
   actionsSection: {
-    flexDirection: 'column',
-    justifyContent: 'space-around',
     padding: 16,
-    gap: 10,
     paddingTop: 0,
-    
+    gap: 10,
   },
-  deleteButton: {
+  
+  // Boutons d'action du bas (supprimer/modifier enveloppe)
+  actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -669,12 +766,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
   },
-  deleteButtonText: {
+  
+  actionButtonText: {
     fontSize: 16,
     fontWeight: '600',
     marginLeft: 8,
   },
-    rolloverBadge: {
+  
+  rolloverBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
@@ -682,6 +781,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 12,
   },
+  
   rolloverDisabledBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -690,19 +790,19 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 12,
   },
+  
   rolloverText: {
     fontSize: 11,
     marginLeft: 4,
     fontWeight: '500',
   },
-    deleteButtonTransaction: {
-  width: 36,
-  height: 36,
-  borderRadius: 18,
-  backgroundColor: '#FFEBEE',
-  justifyContent: 'center',
-  alignItems: 'center',
-  marginLeft: 8,
-},
+  boutonShowAll: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  boutonShowAllText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
 
 });

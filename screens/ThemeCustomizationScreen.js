@@ -18,7 +18,7 @@ export default function ThemeCustomizationScreen({ navigation }) {
   const customTheme = useSettingsStore(state => state.customTheme);
   const updateSetting = useSettingsStore(state => state.updateSetting);
   
-  const [selectedTheme, setSelectedTheme] = useState(customTheme || lightTheme);
+  const [selectedTheme, setSelectedTheme] = useState(lightTheme || customTheme);
 
   // Thèmes prédéfinis
   const presetThemes = [
@@ -92,6 +92,84 @@ export default function ThemeCustomizationScreen({ navigation }) {
       },
       preview: '#00897B',
     },
+
+  {
+    name: 'Minuit Nordique',
+    theme: {
+      ...darkTheme,
+      background: '#1A1C20',
+      backgroundCard: '#24272E',
+      backgroundHeader: '#121417',
+      primary: '#88C0D0',
+      primaryLight: '#A3BE8C',
+      text: '#ECEFF4',
+      textSecondary: '#D8DEE9',
+      border: '#3B4252',
+    },
+    preview: '#88C0D0',
+  },
+  {
+    name: 'Terra Cotta',
+    theme: {
+      ...lightTheme,
+      background: '#FDF8F5',
+      backgroundCard: '#FFFFFF',
+      backgroundHeader: '#D84315',
+      primary: '#D84315',
+      primaryLight: '#FFCCBC',
+      text: '#3E2723',
+      textSecondary: '#6D4C41',
+      border: '#EFEBE9',
+    },
+    preview: '#D84315',
+  },
+  {
+    name: 'Ardoise Dorée',
+    theme: {
+      ...darkTheme,
+      background: '#263238',
+      backgroundCard: '#37474F',
+      backgroundHeader: '#1D262B',
+      primary: '#FFD700',
+      primaryLight: '#FFF59D',
+      text: '#FFFFFF',
+      textSecondary: '#B0BEC5',
+      border: '#455A64',
+    },
+    preview: '#FFD700',
+  },
+  {
+    name: 'Cyber Neon',
+    theme: {
+      ...darkTheme,
+      background: '#0D0221',
+      backgroundCard: '#190E38',
+      backgroundHeader: '#0D0221',
+      primary: '#00F5FF',
+      primaryLight: '#FF00E5',
+      text: '#F0F0F0',
+      textSecondary: '#A294C1',
+      success: '#39FF14',
+      error: '#FF3131',
+      border: '#2D1B5A',
+    },
+    preview: '#FF00E5',
+  },
+  {
+    name: 'Monochrome Luxe',
+    theme: {
+      ...lightTheme,
+      background: '#FFFFFF',
+      backgroundCard: '#F8F9FA',
+      backgroundHeader: '#000000',
+      primary: '#000000',
+      primaryLight: '#E0E0E0',
+      text: '#000000',
+      textSecondary: '#666666',
+      border: '#EEEEEE',
+    },
+    preview: '#000000',
+  },
   ];
 
   const handleApplyTheme = async () => {
@@ -109,7 +187,7 @@ export default function ThemeCustomizationScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      
         <View style={styles.previewSection}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Aperçu
@@ -141,7 +219,7 @@ export default function ThemeCustomizationScreen({ navigation }) {
             </View>
           </View>
         </View>
-
+<ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.themesSection}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Thèmes prédéfinis

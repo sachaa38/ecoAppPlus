@@ -29,8 +29,8 @@ export const useSettingsStore = create((set, get) => ({
     const settings = {
       notifications: get().notifications,
       autoRolloverButton: get().autoRolloverButton,
-      darkMode: get().darkMode,
       customTheme: get().customTheme,
+      darkMode: get().darkMode,
       currency: get().currency,
       symbol: get().symbol,
       monthStartDay: get().monthStartDay,

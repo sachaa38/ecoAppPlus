@@ -31,6 +31,7 @@ export default function DashboardScreen() {
   const formatCurrency = useCurrencyFormatter()
   const sortOrder = useBudgetStore(state => state.sortOrder);
   const toggleSort = useBudgetStore(state => state.toggleSortOrder);
+   const isCurrentMonthClosed = useBudgetStore(state => state.isMonthClosed(state.currentMonth));
 
 
   const {
@@ -108,35 +109,80 @@ export default function DashboardScreen() {
     return Math.min((spent / allocated) * 100, 100);
   };
 
- const handleNextMonth = async () => {
+const handleNextMonth = async () => {
   const today = new Date().toISOString().slice(0, 7);
-
-  if (currentMonth === today) {
-    // Remplacement du window.confirm par une alerte native
-    Alert.alert(
-      "Passer au mois suivant",
-      "Voulez-vous clôturer ce mois et passer au suivant avec report automatique des reliquats ?",
-      [
-        {
-          text: "Annuler",
-          style: "cancel" // Style gris sur iOS
-        },
-        {
-          text: "Clôturer le mois",
-          onPress: async () => {
-            try {
-              await rolloverToNextMonth();
-            } catch (error) {
-              console.error("Erreur lors du report :", error);
-              Alert.alert("Erreur", "Une erreur est survenue lors du report des montants.");
-            }
+  
+  if (!isCurrentMonthClosed) {
+    if (currentMonth === today) {
+      // ✅ Alerte avec explication détaillée de la clôture
+      Alert.alert(
+        "Passer au mois suivant",
+        "Voulez-vous clôturer ce mois et passer au suivant ?\n\n⚠️ Attention :\n• Le mois sera verrouillé\n• Vous ne pourrez plus ajouter de dépenses\n• Les montants restants seront reportés automatiquement\n• Cette action est irréversible",
+        [
+          {
+            text: "Annuler",
+            style: "cancel"
           },
-          style: "default"
-        }
-      ]
-    );
+          {
+            text: "Juste voir le mois suivant",
+            onPress: async () => {
+              const result = await goToNextMonth();
+              if (result && !result.success) {
+                Alert.alert("Information", result.message);
+              }
+            },
+            style: "default"
+          },
+          {
+            text: "Clôturer et reporter",
+            onPress: () => {
+              // ✅ Deuxième confirmation pour être vraiment sûr
+              Alert.alert(
+                "Confirmer la clôture",
+                "Êtes-vous certain de vouloir clôturer définitivement le mois de " + 
+                new Date(currentMonth + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) + 
+                " ?\n\nVous ne pourrez plus rien y modifier.",
+                [
+                  {
+                    text: "Non, annuler",
+                    style: "cancel"
+                  },
+                  {
+                    text: "Oui, clôturer",
+                    onPress: async () => {
+                      try {
+                        const result = await rolloverToNextMonth();
+                        if (result && result.success) {
+                          Alert.alert(
+                            "✅ Mois clôturé",
+                            "Le mois a été clôturé et les reliquats ont été reportés automatiquement."
+                          );
+                        } else if (result && !result.success) {
+                          Alert.alert("Erreur", result.message || "Impossible de clôturer le mois");
+                        }
+                      } catch (error) {
+                        console.error("Erreur lors du report :", error);
+                        Alert.alert("Erreur", "Une erreur est survenue lors du report des montants.");
+                      }
+                    },
+                    style: "destructive" // ✅ Rouge pour montrer que c'est irréversible
+                  }
+                ]
+              );
+            },
+            style: "default"
+          }
+        ]
+      );
+    } else {
+      // Navigation simple vers le mois suivant (mois passé non clôturé)
+      const result = await goToNextMonth();
+      if (result && !result.success) {
+        Alert.alert("Information", result.message);
+      }
+    }
   } else {
-    // Navigation simple vers le mois suivant
+    // Mois déjà clôturé, navigation simple
     const result = await goToNextMonth();
     if (result && !result.success) {
       Alert.alert("Information", result.message);
@@ -173,6 +219,7 @@ export default function DashboardScreen() {
                   Aujourd'hui
                 </Text>
               </TouchableOpacity>
+          
             </View>
             
             <TouchableOpacity 
@@ -182,6 +229,14 @@ export default function DashboardScreen() {
               <Ionicons name="chevron-forward" size={24} color={theme.textInverse} />
             </TouchableOpacity>
           </View>
+              {isCurrentMonthClosed && (
+            <View style={[styles.closedBanner, { backgroundColor: theme.warningLight || '#FFF3CD',borderLeftColor: theme.warning || '#FFC107',}]}>
+              <Ionicons name="lock-closed" size={20} color={theme.textSecondary} />
+              <Text style={[styles.closedText, {color: theme.text,}]}>
+                Ce mois est clôturé. Les modifications ne sont plus possibles.
+              </Text>
+            </View>
+)}
         </View>
 
         {/* Carte récapitulatif */}
@@ -346,6 +401,7 @@ export default function DashboardScreen() {
             );
           })}
         </View>
+       
       </ScrollView>
     </View>
   );
@@ -570,4 +626,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  closedBanner: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  padding: 16,
+  marginHorizontal: 16,
+  marginTop: 8,
+  borderRadius: 12,
+  borderLeftWidth: 4,
+  
+},
+closedText: {
+  flex: 1,
+  fontSize: 14,
+  
+  marginLeft: 12,
+  fontWeight: '500',
+},
 });
