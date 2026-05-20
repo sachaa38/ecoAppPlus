@@ -15,7 +15,7 @@ const APP_VERSION = '1.0.0';
 const BUILD_NUMBER = '2026.02.13';
 
 // ✅ À remplacer par ton vrai package ID quand l'app sera publiée
-const PLAY_STORE_PACKAGE = 'com.tonnom.budgetmanager';
+const PLAY_STORE_PACKAGE = 'com.pipou38.ecoAppPlus';
 const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${PLAY_STORE_PACKAGE}`;
 
 export default function AboutScreen({ navigation }) {

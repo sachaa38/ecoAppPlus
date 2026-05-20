@@ -38,26 +38,26 @@ export default function TransactionsScreen() {
   // ... reste du code
 
   // Enrichir les transactions avec les infos de l'enveloppe
-  const enrichedTransactions = currentTransactions.map(transaction => {
-    const envelope = currentBudget?.envelopes.find(e => e.id === transaction.envelopeId);
-    return {
-      ...transaction,
-      envelopeName: envelope?.name || 'Enveloppe supprimée',
-      envelopeIcon: envelope?.icon || '❓',
-      envelopeColor: envelope?.color || '#BDBDBD',
-    };
-  });
+  // const enrichedTransactions = currentTransactions.map(transaction => {
+  //   const envelope = currentBudget?.envelopes.find(e => e.id === transaction.envelopeId);
+  //   return {
+  //     ...transaction,
+  //     envelopeName: envelope?.name || 'Enveloppe supprimée',
+  //     envelopeIcon: envelope?.icon || '❓',
+  //     envelopeColor: envelope?.color || '#BDBDBD',
+  //   };
+  // });
 
-  // Filtrer par recherche
-  const filteredTransactions = enrichedTransactions.filter(transaction =>
-    transaction.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    transaction.envelopeName.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // // Filtrer par recherche
+  // const filteredTransactions = enrichedTransactions.filter(transaction =>
+  //   transaction.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+  //   transaction.envelopeName.toLowerCase().includes(searchQuery.toLowerCase())
+  // );
 
-  // Trier par date (plus récent en premier)
-  const sortedTransactions = filteredTransactions.sort((a, b) => 
-    new Date(b.date) - new Date(a.date)
-  );
+  // // Trier par date (plus récent en premier)
+  // const sortedTransactions = filteredTransactions.sort((a, b) => 
+  //   new Date(b.date) - new Date(a.date)
+  // );
 
   // const formatCurrency = (amount) => {
   //   return new Intl.NumberFormat('fr-FR', {
@@ -65,6 +65,54 @@ export default function TransactionsScreen() {
   //     currency: 'EUR',
   //   }).format(amount);
   // };
+
+  // 1. Enrichir les transactions avec les infos de l'enveloppe
+  const enrichedTransactions = currentTransactions.map(transaction => {
+    const envelope = currentBudget?.envelopes.find(e => e.id === transaction.envelopeId);
+    
+    // On pré-formate la date au format local (ex: "15/05/2026") pour faciliter la recherche textuelle
+    const formattedDateStr = transaction.date 
+      ? new Date(transaction.date).toLocaleDateString('fr-FR') 
+      : '';
+
+    return {
+      ...transaction,
+      envelopeName: envelope?.name || 'Enveloppe supprimée',
+      envelopeIcon: envelope?.icon || '❓',
+      envelopeColor: envelope?.color || '#BDBDBD',
+      searchableDate: formattedDateStr, // On la stocke pour le filtre juste en dessous
+    };
+  });
+
+  // 2. Filtrer par recherche (Description, Enveloppe, Date et Montant)
+  const filteredTransactions = enrichedTransactions.filter(transaction => {
+    const query = searchQuery.toLowerCase().trim();
+    
+    // Si la recherche est vide, on affiche tout
+    if (!query) return true;
+
+    // Critère 1 : Description (ex: "Macdo")
+    const matchDescription = transaction.description.toLowerCase().includes(query);
+    
+    // Critère 2 : Nom de l'enveloppe (ex: "Alimentation")
+    const matchEnvelope = transaction.envelopeName.toLowerCase().includes(query);
+    
+    // Critère 3 : Date textuelle (ex: cherche "20" ou "05" ou "2026")
+    const matchDate = transaction.searchableDate.includes(query);
+    
+    // Critère 4 : Montant (on cherche si le montant contient les chiffres tapés)
+    // Ex: Si le montant est 45.50, taper "45" ou "5" ou "45.5" fonctionnera
+    const matchAmount = transaction.amount.toString().includes(query) || 
+                        formatCurrency(transaction.amount).toLowerCase().includes(query);
+
+    // On garde la transaction si ELLE CORRESPOND À L'UN des critères
+    return matchDescription || matchEnvelope || matchDate || matchAmount;
+  });
+
+  // 3. Trier par date (plus récent en premier)
+  const sortedTransactions = filteredTransactions.sort((a, b) => 
+    new Date(b.date) - new Date(a.date)
+  );
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);

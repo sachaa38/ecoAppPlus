@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
   Dimensions,
   ScrollView,
@@ -16,6 +17,8 @@ const { width } = Dimensions.get('window');
 
 export default function StatsScreen({ navigation }) {
   const theme = useTheme();
+
+    const [showAllMonths, setShowAllMonths] = useState(false);
   
   const currentMonth = useBudgetStore(state => state.currentMonth);
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
@@ -270,8 +273,8 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
           })}
         </View>
 
-        {/* Historique mensuel */}
-        <View style={[styles.section, { backgroundColor: theme.background }]}>
+        {/*Historique mensuel*/}
+        {/* <View style={[styles.section, { backgroundColor: theme.background }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               Historique mensuel
@@ -351,9 +354,11 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
             {formatCurrency(monthTotalAllocated - monthTotalSpent)}
           </Text>
         </View>
-      </View>
+      </View> */}
 
       {/* Barre de progression */}
+
+      {/*
       <View style={styles.monthProgressContainer}>
         <View style={[styles.monthProgressBar, { backgroundColor: theme.divider }]}>
           <View style={[
@@ -384,7 +389,147 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
               <Ionicons name="chevron-forward" size={20} color={theme.primary} />
             </TouchableOpacity>
           )}
+        </View>  */}
+
+       {/* Historique mensuel */}
+      <View style={[styles.section, { backgroundColor: theme.background }]}>
+        <View style={styles.sectionHeader}>
+          <View>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Historique mensuel
+            </Text>
+            <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>
+              {isPremium && showAllMonths ? 'Tout l’historique' : '3 derniers mois'}
+            </Text>
+          </View>
+          
+          {/* 🔘 Bouton de bascule ou de verrouillage Premium */}
+          <TouchableOpacity 
+            onPress={() => {
+              if (isPremium) {
+                setShowAllMonths(!showAllMonths);
+              } else {
+                // Bloqué si non-premium : on redirige vers l'achat
+                navigateToPremium();
+              }
+            }}
+            style={styles.showMoreButton}
+            activeOpacity={0.7}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {!isPremium && <Ionicons name="lock-closed" size={12} color={theme.primary} />}
+              <Text style={{ color: theme.primary, fontWeight: '600', fontSize: 14 }}>
+                {isPremium && showAllMonths ? '3 derniers mois' : 'Tout afficher'}
+              </Text>
+            </View>
+          </TouchableOpacity>
         </View>
+
+        {/* ✂️ Filtrage strict : Seul un Premium ayant activé l'état voit tout. Sinon, c'est bloqué à 3. */}
+        {availableMonths
+          .slice(0, (isPremium && showAllMonths) ? availableMonths.length : 3)
+          .map((month) => {
+            const budget = monthlyBudgets[month];
+            const monthTotalAllocated = budget.envelopes.reduce(
+              (sum, env) => sum + env.allocatedAmount, 0
+            );
+            const monthTotalSpent = budget.envelopes.reduce(
+              (sum, env) => sum + env.spentAmount, 0
+            );
+            const isCurrentMonth = month === currentMonth;
+            const usagePercent = monthTotalAllocated > 0
+              ? Math.min((monthTotalSpent / monthTotalAllocated) * 100, 100)
+              : 0;
+            const isOverBudget = monthTotalSpent > monthTotalAllocated;
+
+            return (
+              <TouchableOpacity
+                key={month}
+                style={[
+                  styles.monthCard,
+                  { backgroundColor: theme.backgroundCard },
+                  isCurrentMonth && { borderColor: theme.primary, borderWidth: 2 }
+                ]}
+                onPress={() => navigation.navigate('MonthDetail', { month })}
+                activeOpacity={0.7}
+              >
+                <View style={styles.monthHeader}>
+                  <View>
+                    <Text style={[styles.monthTitle, { color: theme.text }]}>
+                      {formatMonth(month)}
+                    </Text>
+                    {isCurrentMonth && (
+                      <Text style={[styles.currentMonthBadge, { color: theme.primary }]}>
+                        Mois actuel
+                      </Text>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={theme.textLight} />
+                </View>
+                
+                <View style={styles.monthStats}>
+                  <View style={styles.monthStat}>
+                    <Text style={[styles.monthStatLabel, { color: theme.textSecondary }]}>
+                      Alloué
+                    </Text>
+                    <Text style={[styles.monthStatValue, { color: theme.text }]}>
+                      {formatCurrency(monthTotalAllocated)}
+                    </Text>
+                  </View>
+                  <View style={styles.monthStat}>
+                    <Text style={[styles.monthStatLabel, { color: theme.textSecondary }]}>
+                      Dépensé
+                    </Text>
+                    <Text style={[styles.monthStatValue, { color: theme.error }]}>
+                      {formatCurrency(monthTotalSpent)}
+                    </Text>
+                  </View>
+                  <View style={styles.monthStat}>
+                    <Text style={[styles.monthStatLabel, { color: theme.textSecondary }]}>
+                      Reste
+                    </Text>
+                    <Text style={[
+                      styles.monthStatValue,
+                      { color: isOverBudget ? theme.error : theme.success }
+                    ]}>
+                      {formatCurrency(monthTotalAllocated - monthTotalSpent)}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Barre de progression */}
+                <View style={styles.monthProgressContainer}>
+                  <View style={[styles.monthProgressBar, { backgroundColor: theme.divider }]}>
+                    <View style={[
+                      styles.monthProgressFill,
+                      {
+                        width: `${usagePercent}%`,
+                        backgroundColor: isOverBudget ? theme.error : theme.success,
+                      }
+                    ]} />
+                  </View>
+                  <Text style={[styles.monthProgressText, { color: theme.textSecondary }]}>
+                    {usagePercent.toFixed(0)}%
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+
+        {/* Le grand bandeau du bas reste visible uniquement pour les non-premiums pour maximiser la conversion */}
+        {!isPremium && availableMonths.length > 3 && (
+          <TouchableOpacity 
+            style={[styles.premiumPrompt, { backgroundColor: theme.primaryLight + '20' }]}
+            onPress={navigateToPremium}
+          >
+            <Ionicons name="lock-closed" size={32} color={theme.primary} />
+            <Text style={[styles.premiumPromptText, { color: theme.primary }]}>
+              Passez à Premium pour accéder à tout l'historique
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={theme.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
 
         {/* Statistiques Premium */}
         {isPremium && (

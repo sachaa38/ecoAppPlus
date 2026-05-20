@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import React, { useEffect } from 'react';
 import {
   Platform,
@@ -65,6 +67,111 @@ export default function SettingsScreen({ navigation }) {
     }
   };
 
+
+const handleImportData = async () => {
+  Alert.alert(
+    'Importer des données',
+    'Attention, cette action va remplacer vos budgets et transactions actuels par ceux du fichier de sauvegarde. Continuer ?',
+    [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Importer',
+        style: 'default',
+        onPress: async () => {
+          try {
+            // 1. Ouvrir le sélecteur de document
+            const result = await DocumentPicker.getDocumentAsync({
+              type: 'application/json',
+              copyToCacheDirectory: true,
+            });
+
+            if (result.canceled || !result.assets || result.assets.length === 0) {
+              return; // L'utilisateur a annulé
+            }
+
+            const fileUri = result.assets[0].uri;
+            let fileContent = '';
+
+            // 2. Lecture du fichier selon la plateforme
+            if (Platform.OS === 'web') {
+              const response = await fetch(fileUri);
+              fileContent = await response.text();
+            } else {
+              fileContent = await FileSystem.readAsStringAsync(fileUri);
+            }
+
+            // 3. Parser et valider
+            const parsedData = JSON.parse(fileContent);
+            
+            if (!parsedData.monthlyBudgets && !parsedData.transactions) {
+              throw new Error("Le fichier ne semble pas être une sauvegarde valide.");
+            }
+
+            // 🧪 LOG DE SÉCURITÉ : Vérifions ce que contient le fichier importé
+            console.log("🧪 DONNÉES DU FICHIER PARSÉES :", {
+              budgets: parsedData.monthlyBudgets ? "Présents" : "Absents",
+              transactions: parsedData.transactions ? "Présentes" : "Absentes"
+            });
+
+            // 4. Mettre à jour AsyncStorage avec les VRAIES clés du store
+            if (parsedData.monthlyBudgets) {
+              const budgetsStr = JSON.stringify(parsedData.monthlyBudgets);
+              // On écrit sur toutes les variantes possibles par sécurité :
+              await AsyncStorage.setItem('@budgets', budgetsStr); // 👈 LA VRAIE CLÉ DE TON STORE !
+              await AsyncStorage.setItem('monthlyBudgets', budgetsStr);
+              await AsyncStorage.setItem('@monthly_budgets', budgetsStr);
+            }
+            
+            if (parsedData.transactions) {
+              const transactionsStr = JSON.stringify(parsedData.transactions);
+              await AsyncStorage.setItem('@transactions', transactionsStr); // 👈 LA VRAIE CLÉ DE TON STORE !
+              await AsyncStorage.setItem('transactions', transactionsStr);
+            }
+            
+            if (parsedData.currentMonth) {
+              await AsyncStorage.setItem('@currentMonth', parsedData.currentMonth); // 👈 LA VRAIE CLÉ DE TON STORE !
+              await AsyncStorage.setItem('currentMonth', parsedData.currentMonth);
+            }
+
+            // 5. 🔥 INJECTION ET RAFRAÎCHISSEMENT IMMÉDIAT
+            const store = useBudgetStore.getState();
+
+            // Injection forcée en mémoire vive pour Zustand
+            useBudgetStore.setState({
+              monthlyBudgets: parsedData.monthlyBudgets,
+              transactions: parsedData.transactions,
+              currentMonth: parsedData.currentMonth || '2026-05'
+            });
+
+            // On force les loaders à relire les clés fraîchement écrites
+            if (typeof store.loadBudgets === 'function') await store.loadBudgets();
+            if (typeof store.loadTransactions === 'function') await store.loadTransactions();
+
+            Alert.alert(
+              'Succès', 
+              'Importation réussie ! Le tableau de bord a été mis à jour.',
+              [
+                {
+                  text: 'Super',
+                  onPress: () => {
+                    // Force une notification globale aux composants React
+                    useBudgetStore.setState((state) => ({ ...state }));
+                  }
+                }
+              ]
+            );
+
+          } catch (error) {
+            console.error("Détail erreur import:", error);
+            Alert.alert('Erreur', `Impossible d'importer le fichier : ${error.message}`);
+          }
+        },
+      },
+    ]
+  );
+};
+  
+
   const handleNotificationsToggle = async (value) => {
     if (value) {
       const hasPermission = await requestNotificationPermissions();
@@ -107,11 +214,16 @@ const handleClearData = () => {
     );
   };
 
-  const handleExportData = async () => {
+const handleExportData = async () => {
     if (!isPremium) {
       navigateToPremium();
       return;
     }
+    
+    // SÉCURISATION DES DONNÉES AVANT ENVOI
+    // Si tes transactions ou tes budgets sont vides ou mal formatés, on donne un objet vide à manger au script
+    const safeTransactions = transactions && typeof transactions === 'object' ? transactions : {};
+    const safeMonthlyBudgets = monthlyBudgets && typeof monthlyBudgets === 'object' ? monthlyBudgets : {};
     
     Alert.alert(
       'Format d\'export',
@@ -120,8 +232,9 @@ const handleClearData = () => {
         {
           text: 'CSV (Excel)',
           onPress: async () => {
-            const result = await exportToCSV(transactions, monthlyBudgets);
-            if (result.success) {
+            // On passe les données nettoyées
+            const result = await exportToCSV(safeTransactions, safeMonthlyBudgets);
+            if (result && result.success) {
               Alert.alert('Succès', 'Données exportées en CSV');
             }
           },
@@ -129,8 +242,9 @@ const handleClearData = () => {
         {
           text: 'JSON (Sauvegarde)',
           onPress: async () => {
-            const result = await exportToJSON(transactions, monthlyBudgets);
-            if (result.success) {
+            // On passe les données nettoyées
+            const result = await exportToJSON(safeTransactions, safeMonthlyBudgets);
+            if (result && result.success) {
               Alert.alert('Succès', 'Sauvegarde créée en JSON');
             }
           },
@@ -294,6 +408,12 @@ const handleClearData = () => {
             subtitle="Format CSV ou JSON"
             isPremiumFeature={true}
             onPress={handleExportData}
+          />
+          <SettingItem
+            icon="cloud-upload-outline"
+            title="Importer une sauvegarde"
+            subtitle="Restaurer un fichier JSON"
+            onPress={handleImportData}
           />
           <SettingItem
             icon="trash-outline"

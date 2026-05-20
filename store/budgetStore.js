@@ -16,7 +16,7 @@ export const useBudgetStore = create((set, get) => ({
   currentMonth: new Date().toISOString().slice(0, 7),
   monthlyBudgets: {},
   transactions: {},
-  isPremium: false,
+  isPremium: true,
   autoRolloverEnvelope: true,
   sortOrder: 'default',
   closedMonths: [], // Liste des mois clôturés ['2026-03', '2026-04']
@@ -1126,23 +1126,152 @@ saveClosedMonths: async () => {
   }
 },
 
+// closeMonth: async (month) => {
+//   const { closedMonths } = get();
+  
+//   if (closedMonths.includes(month)) {
+//     console.log('⚠️ Mois déjà clôturé:', month);
+//     return { success: false, message: 'Ce mois est déjà clôturé' };
+//   }
+  
+//   set({ closedMonths: [...closedMonths, month] });
+//   await get().saveClosedMonths();
+  
+//   console.log('🔒 Mois clôturé:', month);
+//   return { success: true };
+// },
+
 closeMonth: async (month) => {
-  const { closedMonths } = get();
+  const { closedMonths, monthlyBudgets } = get();
   
   if (closedMonths.includes(month)) {
     console.log('⚠️ Mois déjà clôturé:', month);
     return { success: false, message: 'Ce mois est déjà clôturé' };
   }
-  
-  set({ closedMonths: [...closedMonths, month] });
+
+  // 1. On récupère tous les mois existants dans l'application et on les trie chronologiquement
+  const allExistingMonths = Object.keys(monthlyBudgets).sort(); // Ex: ['2026-01', '2026-02', '2026-03']
+
+  // 2. On filtre pour trouver tous les mois antérieurs OU égaux au mois ciblé qui ne sont pas encore clôturés
+  const monthsToClose = allExistingMonths.filter(m => m <= month && !closedMonths.includes(m));
+
+  if (monthsToClose.length === 0) {
+    // Sécurité au cas où, mais normalement "month" au moins sera dedans
+    monthsToClose.push(month); 
+  }
+
+  console.log('🔄 [CLÔTURE MULTIPLE] Mois à clôturer en cascade :', monthsToClose);
+
+  // 3. On fusionne les anciens mois clôturés avec la nouvelle liste (en évitant les doublons avec un Set)
+  const updatedClosedMonths = Array.from(new Set([...closedMonths, ...monthsToClose]));
+
+  // 4. On met à jour le state et on sauvegarde
+  set({ closedMonths: updatedClosedMonths });
   await get().saveClosedMonths();
   
-  console.log('🔒 Mois clôturé:', month);
-  return { success: true };
+  console.log('🔒 Clôture réussie pour les mois :', monthsToClose);
+  
+  return { 
+    success: true, 
+    message: monthsToClose.length > 1 
+      // Petit message personnalisé si plusieurs mois ont été verrouillés d'un coup
+      ? `${monthsToClose.length} mois ont été clôturés avec succès.`
+      : `Le mois de ${month} a bien été clôturé.`
+  };
 },
 
 isMonthClosed: (month) => {
   const { closedMonths } = get();
   return closedMonths.includes(month);
+},
+// ===== MISE À JOUR ADAPTATIVE DES ENVELOPPES (Remplacer / Ajouter) =====
+
+updateEnvelopesAllocation: async (allocationsMap) => {
+  try {
+    const { currentMonth, monthlyBudgets } = get();
+    const currentBudget = monthlyBudgets[currentMonth];
+    
+    if (!currentBudget) return { success: false, message: 'Budget introuvable' };
+
+    // 1. Mettre à jour les enveloppes du mois actuel
+    const updatedEnvelopes = currentBudget.envelopes.map(env => {
+      const allocation = allocationsMap[env.id];
+      
+      // Si aucune modification n'a été saisie pour cette enveloppe, on ne change rien
+      if (!allocation || !allocation.amount) return env;
+
+      // Nettoyer le montant (remplacer les virgules par des points)
+      const inputAmount = parseFloat(allocation.amount.replace(',', '.')) || 0;
+      const currentAllocated = env.allocatedAmount || 0;
+
+      // Logique clé : On applique l'opération selon le mode choisi
+      const newAllocatedAmount = allocation.mode === 'add' 
+        ? currentAllocated + inputAmount 
+        : inputAmount;
+
+      return {
+        ...env,
+        allocatedAmount: newAllocatedAmount,
+        remainingAmount: newAllocatedAmount - env.spentAmount,
+      };
+    });
+
+    // 2. Recalculer le budget total du mois
+    const totalBudget = updatedEnvelopes.reduce(
+      (sum, env) => sum + env.allocatedAmount, 
+      0
+    );
+
+    // 3. Mettre à jour le state global de Zustand
+    const updatedBudget = {
+      ...currentBudget,
+      envelopes: updatedEnvelopes,
+      totalBudget,
+    };
+
+    set({
+      monthlyBudgets: {
+        ...monthlyBudgets,
+        [currentMonth]: updatedBudget,
+      },
+    });
+
+    // 4. Persister les données dans AsyncStorage
+    await get().saveBudgets();
+    return { success: true };
+
+  } catch (error) {
+    console.error('❌ Erreur lors de la mise à jour globale des enveloppes:', error);
+    return { success: false, message: 'Erreur lors de la sauvegarde' };
+  }
+
+  
+}, 
+  toggleHideEnvelope: (month, envelopeId) => {
+  set((state) => {
+    const currentMonthBudget = state.monthlyBudgets[month];
+    if (!currentMonthBudget) return {};
+
+    const updatedEnvelopes = currentMonthBudget.envelopes.map((env) => {
+      if (env.id === envelopeId) {
+        // Si isHidden n'existe pas, il passera à true. Sinon, on inverse la valeur.
+        return { ...env, isHidden: !env.isHidden };
+      }
+      return env;
+    });
+
+    const updatedBudgets = {
+      ...state.monthlyBudgets,
+      [month]: {
+        ...currentMonthBudget,
+        envelopes: updatedEnvelopes,
+      },
+    };
+
+    // Sauvegarde asynchrone dans le stockage local
+    AsyncStorage.setItem('@budgets', JSON.stringify(updatedBudgets)).catch(console.error);
+
+    return { monthlyBudgets: updatedBudgets };
+  });
 },
 }));

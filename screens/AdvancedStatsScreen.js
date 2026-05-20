@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
 import { BarChart, LineChart, PieChart } from 'react-native-chart-kit';
 import { useTheme } from '../contexts/ThemeContext';
@@ -27,6 +28,29 @@ export default function AdvancedStatsScreen({ navigation }) {
   const [selectedExpenseEnv, setSelectedExpenseEnv] = useState(null);
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  const KPI_INFOS = {
+  savingsRate: {
+    title: "Taux d'épargne",
+    message: "Ce qu'il mesure :\nLe pourcentage d'argent non dépensé sur les 3 derniers mois.\n\nComment il est calculé :\n(Budget Alloué - Budget Dépensé) / Budget Alloué × 100\n\nExemple :\nSi vous allouez 3 000 € sur 3 mois et dépensez 2 400 €, votre taux d'épargne sera de 20% (600 € d'économie)."
+  },
+  disciplineScore: {
+    title: "Score budget",
+    message: "Ce qu'il mesure :\nVotre capacité à respecter les plafonds de vos enveloppes (discipline financière).\n\nComment il est calculé :\nLe pourcentage d'enveloppes qui n'ont pas dépassé leur budget sur la période sélectionnée.\n\nExemple :\nSi vous gérez 30 enveloppes au total et que vous en dépassez 6, votre score sera de 80/100."
+  },
+  spendingTrend: {
+    title: "Tendance",
+    message: "Ce qu'il mesure :\nLa direction que prennent vos dépenses globales mois après mois.\n\nComment il est calculé :\nCompare les dépenses totales des 3 derniers mois.\n\n↗ : Augmentation continue\n↘ : Diminution continue\n→ : Dépenses stables ou fluctuantes."
+  },
+  remaining: {
+    title: "Budget restant ce mois",
+    message: "Ce qu'il mesure :\nVotre situation financière en temps réel sur le mois en cours.\n\nComment il est calculé :\nSomme allouée totale - Somme dépensée totale (toutes enveloppes confondues).\n\nCouleur :\nVert si vous êtes dans le positif, rouge si vous êtes en dépassement."
+  },
+  comparative: {
+    title: "Comparaison vs mois dernier",
+    message: "Ce qu'il mesure :\nL'évolution de vos dépenses globales par rapport au mois précédent.\n\nComment il est calculé :\nCompare le total dépensé ce mois-ci au total dépensé le mois dernier.\n\nExemple :\n1000 € dépensés le mois dernier contre 1200 € ce mois-ci afficheront une hausse de +20%."
+  }
+};
 
   // Retourne les N derniers mois passés/actuel (ordre décroissant)
   const getLastMonths = useCallback((count) => {
@@ -300,91 +324,127 @@ export default function AdvancedStatsScreen({ navigation }) {
           </Text>
         </View>
 
-        {/* ── KPIs ── */}
+      {/* ── KPIs ── */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Indicateurs clés</Text>
 
-          <View style={styles.kpiGrid}>
-            {/* Taux d'épargne */}
-            <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
-              <Ionicons name="trending-up" size={24} color={theme.success} />
-              <Text style={[styles.kpiValue, { color: theme.text }]}>
-                {savingsRate.toFixed(1)}%
-              </Text>
-              <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Taux d'épargne</Text>
-            </View>
+          {/* Fonction d'aide rapide */}
+          {(() => {
+            const showHelp = (key) => {
+              const info = KPI_INFOS[key];
+              Alert.alert(info.title, info.message, [{ text: "Compris", style: "cancel" }]);
+            };
 
-            {/* Score de discipline (nouveau) */}
-            {disciplineScore !== null && (
-              <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
-                <Ionicons
-                  name="shield-checkmark"
-                  size={24}
-                  color={disciplineScore >= 75 ? theme.success : disciplineScore >= 50 ? theme.warning : theme.error}
-                />
-                <Text style={[styles.kpiValue, { color: theme.text }]}>
-                  {disciplineScore}/100
-                </Text>
-                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Score budget</Text>
+            return (
+              <View style={styles.kpiGrid}>
+                
+                {/* Taux d'épargne */}
+                <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
+                  <View style={styles.kpiHeaderRow}>
+                    <Ionicons name="trending-up" size={24} color={theme.success} />
+                    <TouchableOpacity onPress={() => showHelp('savingsRate')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={[styles.kpiValue, { color: theme.text }]}>
+                    {savingsRate.toFixed(1)}%
+                  </Text>
+                  <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Taux d'épargne</Text>
+                </View>
+
+                {/* Score de discipline */}
+                {disciplineScore !== null && (
+                  <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
+                    <View style={styles.kpiHeaderRow}>
+                      <Ionicons
+                        name="shield-checkmark"
+                        size={24}
+                        color={disciplineScore >= 75 ? theme.success : disciplineScore >= 50 ? theme.warning : theme.error}
+                      />
+                      <TouchableOpacity onPress={() => showHelp('disciplineScore')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={[styles.kpiValue, { color: theme.text }]}>
+                      {disciplineScore}/100
+                    </Text>
+                    <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Score budget</Text>
+                  </View>
+                )}
+
+                {/* Tendance */}
+                <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
+                  <View style={styles.kpiHeaderRow}>
+                    <Ionicons
+                      name={spendingTrend === 'increasing' ? 'arrow-up' : spendingTrend === 'decreasing' ? 'arrow-down' : 'remove'}
+                      size={24}
+                      color={spendingTrend === 'increasing' ? theme.error : spendingTrend === 'decreasing' ? theme.success : theme.warning}
+                    />
+                    <TouchableOpacity onPress={() => showHelp('spendingTrend')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={[styles.kpiValue, { color: theme.text }]}>
+                    {spendingTrend === 'increasing' ? '↗' : spendingTrend === 'decreasing' ? '↘' : '→'}
+                  </Text>
+                  <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Tendance</Text>
+                </View>
+
+                {/* Budget restant ce mois */}
+                {currentMonthRemaining && (
+                  <View style={[styles.kpiCard, styles.kpiCardWide, { backgroundColor: theme.backgroundCard }]}>
+                    <View style={styles.kpiHeaderRow}>
+                      <Ionicons
+                        name="wallet"
+                        size={24}
+                        color={currentMonthRemaining.remaining >= 0 ? theme.success : theme.error}
+                      />
+                      <TouchableOpacity onPress={() => showHelp('remaining')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={[styles.kpiValue, {
+                      color: currentMonthRemaining.remaining >= 0 ? theme.success : theme.error,
+                    }]}>
+                      {formatCurrency(Math.abs(currentMonthRemaining.remaining))}
+                    </Text>
+                    <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>
+                      {currentMonthRemaining.remaining >= 0 ? 'Restant ce mois' : 'Dépassement ce mois'}
+                    </Text>
+                    <Text style={[styles.kpiAmount, { color: theme.textSecondary }]}>
+                      {formatCurrency(currentMonthRemaining.spent)} / {formatCurrency(currentMonthRemaining.allocated)}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Comparaison au mois dernier */}
+                {comparativeStats && (
+                  <View style={[styles.kpiCard, styles.kpiCardWide, { backgroundColor: theme.backgroundCard }]}>
+                    <View style={styles.kpiHeaderRow}>
+                      <Ionicons
+                        name={comparativeStats.isIncrease ? 'arrow-up' : 'arrow-down'}
+                        size={24}
+                        color={comparativeStats.isIncrease ? theme.error : theme.success}
+                      />
+                      <TouchableOpacity onPress={() => showHelp('comparative')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={[styles.kpiValue, {
+                      color: comparativeStats.isIncrease ? theme.error : theme.success,
+                    }]}>
+                      {comparativeStats.isIncrease ? '+' : ''}
+                      {comparativeStats.percentageChange.toFixed(1)}%
+                    </Text>
+                    <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>vs mois dernier</Text>
+                    <Text style={[styles.kpiAmount, { color: theme.textSecondary }]}>
+                      {formatCurrency(Math.abs(comparativeStats.difference))}
+                    </Text>
+                  </View>
+                )}
               </View>
-            )}
-
-            {/* Tendance */}
-            <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
-              <Ionicons
-                name={spendingTrend === 'increasing' ? 'arrow-up' : spendingTrend === 'decreasing' ? 'arrow-down' : 'remove'}
-                size={24}
-                color={spendingTrend === 'increasing' ? theme.error : spendingTrend === 'decreasing' ? theme.success : theme.warning}
-              />
-              <Text style={[styles.kpiValue, { color: theme.text }]}>
-                {spendingTrend === 'increasing' ? '↗' : spendingTrend === 'decreasing' ? '↘' : '→'}
-              </Text>
-              <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>Tendance</Text>
-            </View>
-
-            {/* Budget restant ce mois (nouveau) */}
-            {currentMonthRemaining && (
-              <View style={[styles.kpiCard, styles.kpiCardWide, { backgroundColor: theme.backgroundCard }]}>
-                <Ionicons
-                  name="wallet"
-                  size={24}
-                  color={currentMonthRemaining.remaining >= 0 ? theme.success : theme.error}
-                />
-                <Text style={[styles.kpiValue, {
-                  color: currentMonthRemaining.remaining >= 0 ? theme.success : theme.error,
-                }]}>
-                  {formatCurrency(Math.abs(currentMonthRemaining.remaining))}
-                </Text>
-                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>
-                  {currentMonthRemaining.remaining >= 0 ? 'Restant ce mois' : 'Dépassement ce mois'}
-                </Text>
-                <Text style={[styles.kpiAmount, { color: theme.textSecondary }]}>
-                  {formatCurrency(currentMonthRemaining.spent)} / {formatCurrency(currentMonthRemaining.allocated)}
-                </Text>
-              </View>
-            )}
-
-            {/* Comparaison au mois dernier */}
-            {comparativeStats && (
-              <View style={[styles.kpiCard, styles.kpiCardWide, { backgroundColor: theme.backgroundCard }]}>
-                <Ionicons
-                  name={comparativeStats.isIncrease ? 'arrow-up' : 'arrow-down'}
-                  size={24}
-                  color={comparativeStats.isIncrease ? theme.error : theme.success}
-                />
-                <Text style={[styles.kpiValue, {
-                  color: comparativeStats.isIncrease ? theme.error : theme.success,
-                }]}>
-                  {comparativeStats.isIncrease ? '+' : ''}
-                  {comparativeStats.percentageChange.toFixed(1)}%
-                </Text>
-                <Text style={[styles.kpiLabel, { color: theme.textSecondary }]}>vs mois dernier</Text>
-                <Text style={[styles.kpiAmount, { color: theme.textSecondary }]}>
-                  {formatCurrency(Math.abs(comparativeStats.difference))}
-                </Text>
-              </View>
-            )}
-          </View>
+            );
+          })()}
         </View>
 
         {/* ── Sélecteur de période ── */}
@@ -477,7 +537,7 @@ export default function AdvancedStatsScreen({ navigation }) {
         </View>
 
         {/* ── Dépenses moyennes par enveloppe ── */}
-        {envelopesComparisonData.labels.length > 0 ? (
+        {/* {envelopesComparisonData.labels.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               Dépenses moyennes par enveloppe
@@ -499,7 +559,51 @@ export default function AdvancedStatsScreen({ navigation }) {
               </ScrollView>
             </View>
           </View>
-        ) : null}
+        ) : null} */}
+
+        {envelopesComparisonData.labels.length > 0 ? (
+  <View style={styles.section}>
+    <Text style={[styles.sectionTitle, { color: theme.text }]}>
+      Dépenses moyennes par enveloppe
+    </Text>
+    <View style={[styles.chartCard, { backgroundColor: theme.backgroundCard }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <BarChart
+          // 1. On modifie les données à la volée pour tronquer les labels et arrondir les valeurs
+          data={{
+            labels: envelopesComparisonData.labels.map(label => 
+              label.length > 8 ? `${label.substring(0, 7)}.` : label
+            ),
+            datasets: envelopesComparisonData.datasets.map(dataset => ({
+              ...dataset,
+              // Arrondit les valeurs au nombre entier le plus proche
+              data: dataset.data.map(val => Math.round(val))
+            }))
+          }}
+          // 2. On augmente le pas par colonne (85px au lieu de 60px) pour que les barres s'étalent bien le long du scroll
+          width={Math.max(width - 40, envelopesComparisonData.labels.length * 85)}
+          height={240} // Augmenté légèrement pour laisser respirer les noms tronqués
+          chartConfig={{
+            ...chartConfig,
+            // Force l'affichage des valeurs au-dessus des barres sans chiffres après la virgule
+            decimalPlaces: 0, 
+          }}
+          yLabelsOffset={15}
+          style={{ 
+            ...styles.chart, 
+            paddingRight: 50, // Réduit pour éviter le gros vide blanc en fin de graphique
+            borderRadius: 16 
+          }}
+          showValuesOnTopOfBars
+          fromZero
+          // Transforme l'axe Y en nombres entiers propres
+          formatYLabel={(v) => `${Math.round(parseFloat(v))}`}
+          flatColor
+        />
+      </ScrollView>
+    </View>
+  </View>
+) : null}
 
         {/* ── Répartition circulaire ── */}
         {pieData.length > 0 ? (
@@ -797,4 +901,11 @@ const styles = StyleSheet.create({
   analysisContent: { padding: 16 },
   recommendationItem: { flexDirection: 'row', marginBottom: 16 },
   recommendationText: { flex: 1, fontSize: 14, lineHeight: 20, marginLeft: 12 },
+  kpiHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+    marginBottom: 8, // optionnel, ajuste selon ton espacement actuel
+  },
 });

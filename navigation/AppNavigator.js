@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Importation des écrans
 import DashboardScreen from '../screens/DashboardScreen';
-import EnvelopesScreen from '../screens/EnvelopesScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import StatsScreen from '../screens/StatsScreen';
 import TransactionsScreen from '../screens/TransactionsScreen';
@@ -18,6 +17,7 @@ import AddEnvelopeScreen from '../screens/AddEnvelopeScreen';
 import AddExpenseScreen from '../screens/AddExpenseScreen';
 import AdvancedStatsScreen from '../screens/AdvancedStatsScreen';
 import AllocateBudgetScreen from '../screens/AllocateBudgetScreen';
+import BudgetAllocationScreen from '../screens/BudgetAllocationScreen';
 import CurrencyScreen from '../screens/CurrencyScreen';
 import EditEnvelopeScreen from '../screens/EditEnvelopeScreen';
 import EditExpenseScreen from '../screens/EditExpenseScreen';
@@ -31,6 +31,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 import SecurityScreen from "../screens/SecurityScreen";
 import TermsScreen from "../screens/TermsScreen";
 import ThemeCustomizationScreen from '../screens/ThemeCustomizationScreen';
+
  
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -91,11 +92,11 @@ function MainTabs() {
         component={DashboardScreen}
         options={{ title: 'Accueil' }}
       />
-      <Tab.Screen 
+      {/* <Tab.Screen 
         name="Enveloppes" 
         component={EnvelopesScreen}
         options={{ title: 'Enveloppes' }}
-      />
+      /> */}
       <Tab.Screen 
         name="Transactions" 
         component={TransactionsScreen}
@@ -171,7 +172,7 @@ export default function AppNavigator() {
         name="AllocateBudget" 
         component={AllocateBudgetScreen}
         options={{ 
-          title: 'Allouer Budget',
+          title: 'Définir Budget',
           presentation: 'modal',
         }}
       />
@@ -288,6 +289,11 @@ export default function AppNavigator() {
         presentation: 'modal',
       }}
     />
+    <Stack.Screen 
+  name="BudgetAllocation" 
+  component={BudgetAllocationScreen} 
+  options={{ title: 'Allouer le budget' }} 
+/>
     </Stack.Navigator>
   );
 }
