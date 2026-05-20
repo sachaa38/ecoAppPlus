@@ -16,7 +16,7 @@ export const useBudgetStore = create((set, get) => ({
   currentMonth: new Date().toISOString().slice(0, 7),
   monthlyBudgets: {},
   transactions: {},
-  isPremium: true,
+  isPremium: false,
   autoRolloverEnvelope: true,
   sortOrder: 'default',
   closedMonths: [], // Liste des mois clôturés ['2026-03', '2026-04']

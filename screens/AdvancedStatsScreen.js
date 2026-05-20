@@ -341,7 +341,7 @@ export default function AdvancedStatsScreen({ navigation }) {
                 {/* Taux d'épargne */}
                 <View style={[styles.kpiCard, { backgroundColor: theme.backgroundCard }]}>
                   <View style={styles.kpiHeaderRow}>
-                    <Ionicons name="trending-up" size={24} color={theme.success} />
+                    <Ionicons name="trending-up" size={24} color={savingsRate < 0 ? theme.error : theme.success} />
                     <TouchableOpacity onPress={() => showHelp('savingsRate')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                       <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
                     </TouchableOpacity>

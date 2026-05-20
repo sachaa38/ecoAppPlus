@@ -331,7 +331,7 @@ const handleNextMonth = async () => {
               <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
                 Dépensé
               </Text>
-              <Text style={[styles.summaryAmount, { color: theme.error }]}>
+              <Text style={[styles.summaryAmount, { color: totalSpent > 0 ? theme.error : theme.success }]}>
                 {formatCurrency(totalSpent)}
               </Text>
             </View>
@@ -356,7 +356,7 @@ const handleNextMonth = async () => {
                 style={[
                   styles.progressBarFill,
                   { 
-                    width: `${getProgressPercentage(totalSpent, totalAllocated)}%`,
+                    width: getProgressPercentage(totalSpent, totalAllocated) < 0 ? 0 :`${getProgressPercentage(totalSpent, totalAllocated)}%`,
                     backgroundColor: totalSpent > totalAllocated ? theme.error : theme.success
                   }
                 ]} 
@@ -470,7 +470,7 @@ const handleNextMonth = async () => {
                     style={[
                       styles.envelopeProgressFill,
                       { 
-                        width: `${percentage}%`,
+                        width: percentage < 0 ? 0 : `${percentage}%`,
                         backgroundColor: envelope.color
                       }
                     ]} 

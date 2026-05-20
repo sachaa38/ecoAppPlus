@@ -35,36 +35,6 @@ export default function TransactionsScreen() {
     setRefreshKey(prev => prev + 1);
   }, [transactions, monthlyBudgets]);
 
-  // ... reste du code
-
-  // Enrichir les transactions avec les infos de l'enveloppe
-  // const enrichedTransactions = currentTransactions.map(transaction => {
-  //   const envelope = currentBudget?.envelopes.find(e => e.id === transaction.envelopeId);
-  //   return {
-  //     ...transaction,
-  //     envelopeName: envelope?.name || 'Enveloppe supprimée',
-  //     envelopeIcon: envelope?.icon || '❓',
-  //     envelopeColor: envelope?.color || '#BDBDBD',
-  //   };
-  // });
-
-  // // Filtrer par recherche
-  // const filteredTransactions = enrichedTransactions.filter(transaction =>
-  //   transaction.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-  //   transaction.envelopeName.toLowerCase().includes(searchQuery.toLowerCase())
-  // );
-
-  // // Trier par date (plus récent en premier)
-  // const sortedTransactions = filteredTransactions.sort((a, b) => 
-  //   new Date(b.date) - new Date(a.date)
-  // );
-
-  // const formatCurrency = (amount) => {
-  //   return new Intl.NumberFormat('fr-FR', {
-  //     style: 'currency',
-  //     currency: 'EUR',
-  //   }).format(amount);
-  // };
 
   // 1. Enrichir les transactions avec les infos de l'enveloppe
   const enrichedTransactions = currentTransactions.map(transaction => {
@@ -175,12 +145,27 @@ const renderTransaction = ({ item: transaction }) => (
         </View>
       </View>
 
-      <View style={styles.transactionRight}>
-        <Text style={[styles.transactionAmount, { color: theme.error }]}>
-          -{formatCurrency(transaction.amount)}
-        </Text>
-        <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
-      </View>
+      {/* <View style={styles.transactionRight}>
+  <Text style={[styles.transactionAmount, { color: theme.error }]}>
+    {formatCurrency ? formatCurrency(transaction.amount) : `${transaction.amount} €`}
+  </Text>
+  <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
+</View> */}
+<View style={styles.transactionRight}>
+  <Text style={[styles.transactionAmount, { color: transaction.amount > 0 ? theme.error : theme.success }]}>
+    {(() => {
+      // 1. On force le montant en positif pour supprimer le signe automatique du système
+      const positiveAmount = Math.abs(transaction.amount);
+      
+      // 2. On formate ce chiffre positif
+      const formatted = formatCurrency ? formatCurrency(positiveAmount) : `${positiveAmount} €`;
+      
+      // 3. On met le BON signe manuellement
+      return transaction.amount > 0 ? `-${formatted}` : `+${formatted}`;
+    })()}
+  </Text>
+  <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
+</View>
     </TouchableOpacity>
 
     {/* Bouton supprimer (discret) */}
@@ -207,69 +192,6 @@ const renderTransaction = ({ item: transaction }) => (
   </View>
 );
 
-// const renderTransaction = ({ item: transaction }) => (
-//   <TouchableOpacity style={[styles.transactionCard,  { backgroundColor: theme.backgroundCard}]}>
-//     <View style={[styles.transactionLeft, { backgroundColor: theme.backgroundCard}]}>
-//       <View style={[
-//         styles.transactionIcon,
-//         { backgroundColor: transaction.envelopeColor + '20' }
-//       ]}>
-//         <Text style={styles.transactionEmoji}>{transaction.envelopeIcon}</Text>
-//       </View>
-      
-//       <View style={[styles.transactionInfo, {backgroundColor: theme.backgroundColor}]}>
-//         <Text style={[styles.transactionDescription, {color: theme.text}]}>
-//           {transaction.description}
-//         </Text>
-//         <Text style={[styles.transactionEnvelope, { color: theme.textSecondary }]}>
-//           {transaction.envelopeName}
-//         </Text>
-//       </View>
-//     </View>
-
-//     <View style={styles.transactionRight}>
-//       <Text style={[styles.transactionAmount, {color: theme.error}]}>
-//         -{formatCurrency(transaction.amount)}
-//       </Text>
-//       <Text style={[styles.transactionDate, { color: theme.textSecondary }]}>
-//         {formatDate(transaction.date)}
-//       </Text>
-//     </View>
-
-//     <TouchableOpacity
-//   onPress={() => navigateToEditExpense(transaction.id)}
-//   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-// >
-//   <Ionicons name="pencil" size={20} color={theme.primary} />
-// </TouchableOpacity>
-
-//    <TouchableOpacity 
-//   style={styles.deleteButton}
-//   onPress={() => {
-//     // On utilise l'API native Alert
-//     Alert.alert(
-//       "Supprimer la transaction", // Titre
-//       `Voulez-vous vraiment supprimer "${transaction.description}" ?`, // Message
-//       [
-//         {
-//           text: "Annuler",
-//           style: "cancel" // Bouton gris/neutre
-//         },
-//         {
-//           text: "Supprimer",
-//           onPress: () => {
-//             deleteExpense(transaction.id, transaction.envelopeId, transaction.amount);
-//           },
-//           style: "destructive" // Texte rouge sur iOS
-//         }
-//       ]
-//     );
-//   }}
-// >
-//   <Ionicons name="trash-outline" size={18} color="#F44336" />
-// </TouchableOpacity>
-//   </TouchableOpacity>
-// );
 
 const renderGroupedTransactions = () => {
   const dateKeys = Object.keys(groupedTransactions);
@@ -426,20 +348,7 @@ dateHeader: {
   marginBottom: 12, // ✅ Espacement entre le header et les cartes
   textTransform: 'capitalize',
 },
-  // transactionCard: {
-  //   flexDirection: 'row',
-  //   justifyContent: 'space-between',
-  //   alignItems: 'center',
-  //   backgroundColor: '#FFF',
-  //   padding: 16,
-  //   borderRadius: 12,
-  //   marginBottom: 8,
-  //   shadowColor: '#000',
-  //   shadowOffset: { width: 0, height: 1 },
-  //   shadowOpacity: 0.1,
-  //   shadowRadius: 2,
-  //   elevation: 2,
-  // },
+
   transactionCard: {
   flexDirection: 'row',
   alignItems: 'stretch',
@@ -480,12 +389,7 @@ transactionMain: {
   transactionInfo: {
     flex: 1,
   },
-  // transactionDescription: {
-  //   fontSize: 15,
-  //   fontWeight: '600',
-  //   color: '#212121',
-  //   marginBottom: 2,
-  // },
+
   transactionDescription: {
   fontSize: 15,
   fontWeight: '600',
@@ -495,10 +399,7 @@ transactionMeta: {
   flexDirection: 'row',
   alignItems: 'center',
 },
-  // transactionEnvelope: {
-  //   fontSize: 12,
-  //   color: '#757575',
-  // },
+
   transactionEnvelope: {
   fontSize: 12,
  
@@ -515,12 +416,7 @@ metaDot: {
   alignItems: 'center',
   gap: 4,
 },
-  // transactionAmount: {
-  //   fontSize: 16,
-  //   fontWeight: 'bold',
-  //   color: '#F44336',
-  //   marginBottom: 2,
-  // },
+
   transactionAmount: {
   fontSize: 16,
   fontWeight: 'bold',
@@ -528,10 +424,7 @@ metaDot: {
 chevron: {
   opacity: 0.4,
 },
-  // transactionDate: {
-  //   fontSize: 11,
-  //   color: '#757575',
-  // },
+
   transactionDate: {
   fontSize: 12,
 },

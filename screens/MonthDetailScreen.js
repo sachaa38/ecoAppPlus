@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-    ScrollView,
-    StyleSheet,
-    Text,
-    View
+  ScrollView,
+  StyleSheet,
+  Text,
+  View
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 import { useBudgetStore } from '../store/budgetStore';
@@ -111,7 +111,7 @@ export default function MonthDetailScreen({ navigation, route }) {
               <View style={[
                 styles.globalProgressFill,
                 {
-                  width: `${usagePercent}%`,
+                  width: usagePercent < 0 ? 0 : `${usagePercent}%`,
                   backgroundColor: totalSpent > totalAllocated ? '#FF6B6B' : '#69F0AE',
                 }
               ]} />
@@ -162,7 +162,7 @@ export default function MonthDetailScreen({ navigation, route }) {
                       styles.envelopeBadgeText,
                       { color: isOver ? theme.error : theme.success }
                     ]}>
-                      {isOver ? '+' : ''}{formatCurrency(env.remainingAmount)}
+                      {isOver ? '' : ''}{formatCurrency(env.remainingAmount)}
                     </Text>
                   </View>
                 </View>
@@ -172,7 +172,7 @@ export default function MonthDetailScreen({ navigation, route }) {
                     <View style={[
                       styles.envelopeProgressFill,
                       {
-                        width: `${envPercent}%`,
+                        width: envPercent < 0 ? 0 : `${envPercent}%`,
                         backgroundColor: isOver ? theme.error : env.color,
                       }
                     ]} />
@@ -218,8 +218,23 @@ export default function MonthDetailScreen({ navigation, route }) {
                   </Text>
                 </View>
                 <View style={styles.transactionRight}>
-                  <Text style={[styles.transactionAmount, { color: theme.error }]}>
+                  {/* <Text style={[styles.transactionAmount, { color: theme.error }]}>
                     -{formatCurrency(txn.amount)}
+                  </Text> */}
+                  <Text 
+                    style={[
+                      styles.transactionAmount, 
+                      { color: txn.amount < 0 ? theme.success : theme.error } // Vert si négatif (gain), Rouge si positif (dépense)
+                    ]}
+                  >
+                    {(() => {
+                      const positiveAmount = Math.abs(txn.amount);
+                      const formatted = formatCurrency(positiveAmount);
+                      
+                      // Si le montant d'origine est négatif (< 0), c'est une rentrée d'argent / remboursement (+)
+                      // Si le montant d'origine est positif (> 0), c'est une sortie / dépense (-)
+                      return txn.amount < 0 ? `+${formatted}` : `-${formatted}`;
+                    })()}
                   </Text>
                   <Text style={[styles.transactionDate, { color: theme.textLight }]}>
                     {formatDate(txn.date)}

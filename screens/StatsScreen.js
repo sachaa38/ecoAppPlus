@@ -62,10 +62,15 @@ export default function StatsScreen({ navigation }) {
   // Enveloppes en dépassement
   const overbudgetEnvelopes = envelopes.filter(env => env.remainingAmount < 0);
 
-  // Répartition des dépenses par enveloppe
+  // // Répartition des dépenses par enveloppe
+  // const spendingByEnvelope = envelopes
+  //   .filter(env => env.spentAmount > 0)
+  //   .sort((a, b) => b.spentAmount - a.spentAmount);
+
+// Répartition des dépenses par enveloppe (gère aussi les remboursements !)
   const spendingByEnvelope = envelopes
-    .filter(env => env.spentAmount > 0)
-    .sort((a, b) => b.spentAmount - a.spentAmount);
+    .filter(env => env.spentAmount !== 0) // On garde tout ce qui a bougé (positif OU négatif)
+    .sort((a, b) => Math.abs(b.spentAmount) - Math.abs(a.spentAmount)); // Tri par volume d'activité (valeur absolue)
 
   // Historique mensuel
   const today = new Date().toISOString().slice(0, 7);
@@ -108,11 +113,11 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
             <View style={[styles.overviewDivider, { backgroundColor: theme.divider }]} />
             
             <View style={styles.overviewItem}>
-              <Ionicons name="trending-down" size={24} color={theme.error} />
+              <Ionicons name="trending-down" size={24} color={totalSpent > 0 ? theme.error : theme.success} />
               <Text style={[styles.overviewLabel, { color: theme.textSecondary }]}>
                 Total dépensé
               </Text>
-              <Text style={[styles.overviewValue, { color: theme.error }]}>
+              <Text style={[styles.overviewValue, { color: totalSpent > 0 ? theme.error : theme.success }]}>
                 {formatCurrency(totalSpent)}
               </Text>
             </View>
@@ -143,7 +148,7 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
                 <View style={[
                   styles.usageBarFill,
                   {
-                    width: `${Math.min((totalSpent / totalAllocated) * 100, 100)}%`,
+                    width: (totalSpent / totalAllocated) < 0 ? 0 : `${Math.min((totalSpent / totalAllocated) * 100, 100)}%`,
                     backgroundColor: totalSpent > totalAllocated ? theme.error : theme.primary,
                   }
                 ]} />
@@ -227,7 +232,7 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
             Répartition des dépenses
           </Text>
           
-          {spendingByEnvelope.map((envelope) => {
+          {/* {spendingByEnvelope.map((envelope) => {
             const percentage = totalSpent > 0 
               ? (envelope.spentAmount / totalSpent) * 100 
               : 0;
@@ -270,8 +275,91 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
                 </View>
               </View>
             );
-          })}
+          })} */}
+
+       {(() => {
+  // 1. On recalcule la base des dépenses pour que le graphique reste cohérent
+  const totalPureExpenses = spendingByEnvelope.reduce(
+    (sum, env) => sum + (env.spentAmount > 0 ? env.spentAmount : 0), 
+    0
+  );
+
+  return spendingByEnvelope.map((envelope) => {
+    const isRefundNet = envelope.spentAmount < 0;
+    
+    // On estime la dépense ou on protège la valeur pour le pourcentage
+    const displayAmount = isRefundNet ? 0 : envelope.spentAmount;
+    
+    const percentage = totalPureExpenses > 0 
+      ? (displayAmount / totalPureExpenses) * 100 
+      : 0;
+
+    return (
+      <View 
+        key={envelope.id} 
+        style={[styles.distributionItem, { backgroundColor: theme.backgroundCard }]}
+      >
+        <View style={styles.distributionHeader}>
+          <View style={styles.distributionLeft}>
+            <View style={[
+              styles.distributionIcon,
+              { backgroundColor: envelope.color + '20' }
+            ]}>
+              <Text style={styles.distributionEmoji}>{envelope.icon}</Text>
+            </View>
+            <Text style={[styles.distributionName, { color: theme.text }]}>
+              {envelope.name}
+            </Text>
+          </View>
+          
+          {/* On affiche le montant net actuel (positif ou négatif avec son signe) */}
+          <Text style={[
+            styles.distributionAmount, 
+            { color: isRefundNet ? theme.success : theme.textSecondary, fontWeight: isRefundNet ? 'bold' : 'normal' }
+          ]}>
+            {isRefundNet ? '+' : ''}{formatCurrency(isRefundNet ? Math.abs(envelope.spentAmount) : envelope.spentAmount)}
+          </Text>
         </View>
+        
+        <View style={styles.distributionBarContainer}>
+          <View style={[styles.distributionBar, { backgroundColor: theme.divider }]}>
+            <View style={[
+              styles.distributionBarFill,
+              { 
+                width: `${Math.min(Math.max(0, percentage), 100)}%`,
+                backgroundColor: envelope.color 
+              }
+            ]} />
+          </View>
+          <Text style={[
+            styles.distributionPercentage, 
+            { color: theme.textSecondary }
+          ]}>
+            {percentage.toFixed(0)}%
+          </Text>
+        </View>
+
+        {/* La mention demandée : s'affiche si l'enveloppe a un solde positif de remboursement */}
+        {isRefundNet && (
+          <Text style={{ 
+            color: theme.success, 
+            fontSize: 12, 
+            fontWeight: '500',
+            marginTop: 4, 
+            paddingLeft: 46 
+          }}>
+            ℹ️ Remboursement reçu
+          </Text>
+        )}
+      </View>
+    );
+  });
+})()}
+
+        </View>
+
+        {/* 1. On calcule d'abord la somme absolue de TOUT ce qui a bougé ce mois-ci (achats + remboursements combinés) */}
+
 
         {/*Historique mensuel*/}
         {/* <View style={[styles.section, { backgroundColor: theme.background }]}>
@@ -480,7 +568,7 @@ const availableMonths = isPremium ? months : months.slice(0, 3);
                     <Text style={[styles.monthStatLabel, { color: theme.textSecondary }]}>
                       Dépensé
                     </Text>
-                    <Text style={[styles.monthStatValue, { color: theme.error }]}>
+                    <Text style={[styles.monthStatValue, { color: monthTotalSpent > 0 ? theme.error : theme.success }]}>
                       {formatCurrency(monthTotalSpent)}
                     </Text>
                   </View>

@@ -44,7 +44,7 @@ export default function AddExpenseScreen({ navigation, route }) {
 
   const isFormValid = amount && 
     !isNaN(parseFloat(amount)) && 
-    parseFloat(amount) > 0 && 
+    parseFloat(amount) !== 0 && 
     selectedEnvelope;
 
   useEffect(() => {
@@ -66,8 +66,20 @@ export default function AddExpenseScreen({ navigation, route }) {
     });
   }, [amount, description, selectedEnvelope, isFormValid, date]);
 
+  // const handleAmountChange = (text) => {
+  //   const cleaned = text.replace(/[^0-9.,]/g, '').replace(',', '.');
+  //   setAmount(cleaned);
+  // };
+
   const handleAmountChange = (text) => {
-    const cleaned = text.replace(/[^0-9.,]/g, '').replace(',', '.');
+    // Permet d'écrire des chiffres, des points, des virgules et le symbole moins
+    let cleaned = text.replace(/[^0-9.,-]/g, '').replace(',', '.');
+    
+    // Sécurité : S'assure que si un moins est tapé, il se trouve obligatoirement au début
+    if (cleaned.includes('-') && cleaned.indexOf('-') !== 0) {
+      cleaned = cleaned.replace('-', '');
+    }
+    
     setAmount(cleaned);
   };
 
@@ -93,14 +105,30 @@ export default function AddExpenseScreen({ navigation, route }) {
   }
 };
 
-
-
-
   const handleSave = async () => {
     const numAmount = parseFloat(amount);
     
-    if (!amount || isNaN(numAmount) || numAmount <= 0) {
-      Alert.alert('Erreur', 'Veuillez saisir un montant valide');
+  //   if (!amount || isNaN(numAmount) || numAmount !== 0) {
+  //     Alert.alert('Erreur', 'Veuillez saisir un montant valide');
+  //     return;
+  //   }
+
+  //   if (!selectedEnvelope) {
+  //     Alert.alert('Erreur', 'Veuillez sélectionner une enveloppe');
+  //     return;
+  //   }
+
+  //    // ✅ AJOUTE CE LOG
+  // console.log('📅 Date sélectionnée:', date);
+  // console.log('📅 Date ISO:', date.toISOString());
+
+  //   // ✅ Passer la date à addExpense
+  //   await addExpense(selectedEnvelope.id, numAmount, description.trim(), date.toISOString());
+  //   navigation.goBack();
+  // };
+
+  if (!amount || isNaN(numAmount) || numAmount === 0) {
+      Alert.alert('Erreur', 'Veuillez saisir un montant valide différent de 0');
       return;
     }
 
@@ -109,16 +137,9 @@ export default function AddExpenseScreen({ navigation, route }) {
       return;
     }
 
-    // if (!description.trim()) {
-    //   Alert.alert('Erreur', 'Veuillez saisir une description');
-    //   return;
-    // }
+    console.log('📅 Date sélectionnée:', date);
+    console.log('📅 Date ISO:', date.toISOString());
 
-     // ✅ AJOUTE CE LOG
-  console.log('📅 Date sélectionnée:', date);
-  console.log('📅 Date ISO:', date.toISOString());
-
-    // ✅ Passer la date à addExpense
     await addExpense(selectedEnvelope.id, numAmount, description.trim(), date.toISOString());
     navigation.goBack();
   };
@@ -151,11 +172,16 @@ export default function AddExpenseScreen({ navigation, route }) {
             />
             <Text style={[styles.currencySymbol, { color: theme.textSecondary }]}>{c}</Text>
           </View>
-          {amount && (
-            <Text style={[styles.amountPreview, { color: theme.textSecondary }]}>
-              {formatCurrency(amount)}
-            </Text>
-          )}
+       {amount && (
+  <Text style={[styles.amountPreview, { color: theme.textSecondary }]}>
+    {amount === '-' 
+      ? `Remboursement : 0 ${c}` 
+      : parseFloat(amount) < 0 
+        ? `Remboursement : ${formatCurrency(Math.abs(parseFloat(amount)))}` // 👈 Retire le moins ici
+        : formatCurrency(amount)
+    }
+  </Text>
+)}
         </View>
 
         {/* Enveloppe */}
