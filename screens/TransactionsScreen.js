@@ -29,6 +29,7 @@ export default function TransactionsScreen() {
 
   const currentBudget = monthlyBudgets[currentMonth];
   const currentTransactions = transactions[currentMonth] || [];
+  const toggleTransactionCheck = useBudgetStore(state => state.toggleTransactionCheck);
 
   // ← Ajouter cet effet pour détecter les changements
   useEffect(() => {
@@ -113,15 +114,108 @@ export default function TransactionsScreen() {
   }, {});
 
 
+// const renderTransaction = ({ item: transaction }) => (
+//   <View style={[styles.transactionCard, { backgroundColor: theme.backgroundCard }]}>
+//     {/* Contenu principal */}
+//     <TouchableOpacity 
+//       style={styles.transactionMain}
+//       onPress={() => navigateToEditExpense(transaction.id)}
+//       activeOpacity={0.7}
+//     >
+//       <View style={styles.transactionLeft}>
+//         <View style={[
+//           styles.transactionIcon,
+//           { backgroundColor: transaction.envelopeColor + '20' }
+//         ]}>
+//           <Text style={styles.transactionEmoji}>{transaction.envelopeIcon}</Text>
+//         </View>
+        
+//         <View style={styles.transactionInfo}>
+//           <Text style={[styles.transactionDescription, { color: theme.text }]}>
+//             {transaction.description}
+//           </Text>
+//           <View style={styles.transactionMeta}>
+//             <Text style={[styles.transactionEnvelope, { color: theme.textSecondary }]}>
+//               {transaction.envelopeName}
+//             </Text>
+//             <Text style={[styles.metaDot, { color: theme.textLight }]}> • </Text>
+//             <Text style={[styles.transactionDate, { color: theme.textSecondary }]}>
+//               {formatDate(transaction.date)}
+//             </Text>
+//           </View>
+//         </View>
+//       </View>
+
+//       {/* <View style={styles.transactionRight}>
+//   <Text style={[styles.transactionAmount, { color: theme.error }]}>
+//     {formatCurrency ? formatCurrency(transaction.amount) : `${transaction.amount} €`}
+//   </Text>
+//   <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
+// </View> */}
+// <View style={styles.transactionRight}>
+//   <Text style={[styles.transactionAmount, { color: transaction.amount > 0 ? theme.error : theme.success }]}>
+//     {(() => {
+//       // 1. On force le montant en positif pour supprimer le signe automatique du système
+//       const positiveAmount = Math.abs(transaction.amount);
+      
+//       // 2. On formate ce chiffre positif
+//       const formatted = formatCurrency ? formatCurrency(positiveAmount) : `${positiveAmount} €`;
+      
+//       // 3. On met le BON signe manuellement
+//       return transaction.amount > 0 ? `-${formatted}` : `+${formatted}`;
+//     })()}
+//   </Text>
+//   <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
+// </View>
+//     </TouchableOpacity>
+
+//     {/* Bouton supprimer (discret) */}
+//     <TouchableOpacity 
+//       style={[styles.deleteButton, { backgroundColor: theme.errorLight }]}
+//       onPress={() => {
+//         Alert.alert(
+//           "Supprimer la transaction",
+//           `Voulez-vous vraiment supprimer "${transaction.description}" ?`,
+//           [
+//             { text: "Annuler", style: "cancel" },
+//             {
+//               text: "Supprimer",
+//               onPress: () => deleteExpense(transaction.id, transaction.envelopeId, transaction.amount),
+//               style: "destructive"
+//             }
+//           ]
+//         );
+//       }}
+//       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+//     >
+//       <Ionicons name="trash-outline" size={18} color={theme.error} />
+//     </TouchableOpacity>
+//   </View>
+// );
+
 const renderTransaction = ({ item: transaction }) => (
   <View style={[styles.transactionCard, { backgroundColor: theme.backgroundCard }]}>
+    {/* 1. AJOUT : Bouton Check (Pointage) à gauche de la transaction */}
+    <TouchableOpacity
+      style={styles.checkButtonContainer}
+      onPress={() => toggleTransactionCheck(currentMonth, transaction.id)}
+      hitSlop={{ top: 15, bottom: 15, left: 15, right: 10 }}
+    >
+      <Ionicons 
+        name={transaction.isChecked ? "checkmark-circle" : "ellipse-outline"} 
+        size={22} 
+        color={transaction.isChecked ? theme.success : theme.textLight} 
+      />
+    </TouchableOpacity>
+
     {/* Contenu principal */}
     <TouchableOpacity 
       style={styles.transactionMain}
       onPress={() => navigateToEditExpense(transaction.id)}
       activeOpacity={0.7}
     >
-      <View style={styles.transactionLeft}>
+      {/* MODIFICATION : Ajout de l'opacité si coché */}
+      <View style={[styles.transactionLeft, transaction.isChecked && { opacity: 0.5 }]}>
         <View style={[
           styles.transactionIcon,
           { backgroundColor: transaction.envelopeColor + '20' }
@@ -145,27 +239,17 @@ const renderTransaction = ({ item: transaction }) => (
         </View>
       </View>
 
-      {/* <View style={styles.transactionRight}>
-  <Text style={[styles.transactionAmount, { color: theme.error }]}>
-    {formatCurrency ? formatCurrency(transaction.amount) : `${transaction.amount} €`}
-  </Text>
-  <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
-</View> */}
-<View style={styles.transactionRight}>
-  <Text style={[styles.transactionAmount, { color: transaction.amount > 0 ? theme.error : theme.success }]}>
-    {(() => {
-      // 1. On force le montant en positif pour supprimer le signe automatique du système
-      const positiveAmount = Math.abs(transaction.amount);
-      
-      // 2. On formate ce chiffre positif
-      const formatted = formatCurrency ? formatCurrency(positiveAmount) : `${positiveAmount} €`;
-      
-      // 3. On met le BON signe manuellement
-      return transaction.amount > 0 ? `-${formatted}` : `+${formatted}`;
-    })()}
-  </Text>
-  <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
-</View>
+      {/* MODIFICATION : Ajout de l'opacité ici aussi */}
+      <View style={[styles.transactionRight, transaction.isChecked && { opacity: 0.5 }]}>
+        <Text style={[styles.transactionAmount, { color: transaction.amount > 0 ? theme.error : theme.success }]}>
+          {(() => {
+            const positiveAmount = Math.abs(transaction.amount);
+            const formatted = formatCurrency ? formatCurrency(positiveAmount) : `${positiveAmount} €`;
+            return transaction.amount > 0 ? `-${formatted}` : `+${formatted}`;
+          })()}
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
+      </View>
     </TouchableOpacity>
 
     {/* Bouton supprimer (discret) */}
@@ -363,13 +447,14 @@ dateHeader: {
   overflow: 'hidden', 
 },
 transactionMain: {
-  flex: 1,
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  padding: 16,
-  paddingRight: 12,
-},
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    paddingLeft: 8,
+    paddingRight: 12,
+  },
   transactionLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -477,5 +562,11 @@ deleteButton: {
   alignItems: 'center',
   marginLeft: 'auto',
 },
+checkButtonContainer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingLeft: 14,
+    paddingRight: 4,
+  },
 
 });

@@ -1274,4 +1274,19 @@ updateEnvelopesAllocation: async (allocationsMap) => {
     return { monthlyBudgets: updatedBudgets };
   });
 },
+toggleTransactionCheck: (month, transactionId) => {
+  set((state) => {
+    const monthTransactions = state.transactions[month] || [];
+    const updatedTransactions = monthTransactions.map((t) =>
+      t.id === transactionId ? { ...t, isChecked: !t.isChecked } : t
+    );
+
+    return {
+      transactions: {
+        ...state.transactions,
+        [month]: updatedTransactions,
+      },
+    };
+  });
+},
 }));
