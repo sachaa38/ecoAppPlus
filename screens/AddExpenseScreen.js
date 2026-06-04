@@ -27,6 +27,7 @@ export default function AddExpenseScreen({ navigation, route }) {
   const currentMonth = useBudgetStore(state => state.currentMonth);
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const addExpense = useBudgetStore(state => state.addExpense);
+  const premium = useBudgetStore(state => state.isPremium); // ✅ AJOUT : Statut premium
   
   const currentBudget = monthlyBudgets[currentMonth];
   const envelopes = currentBudget?.envelopes || [];
@@ -39,7 +40,7 @@ export default function AddExpenseScreen({ navigation, route }) {
   const [selectedEnvelope, setSelectedEnvelope] = useState(preselectedEnvelope || null);
   const [showEnvelopePicker, setShowEnvelopePicker] = useState(false);
   const [date, setDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false); // ✅ État pour le date picker
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const formatCurrency = useCurrencyFormatter();
 
   const isFormValid = amount && 
@@ -66,68 +67,29 @@ export default function AddExpenseScreen({ navigation, route }) {
     });
   }, [amount, description, selectedEnvelope, isFormValid, date]);
 
-  // const handleAmountChange = (text) => {
-  //   const cleaned = text.replace(/[^0-9.,]/g, '').replace(',', '.');
-  //   setAmount(cleaned);
-  // };
-
   const handleAmountChange = (text) => {
-    // Permet d'écrire des chiffres, des points, des virgules et le symbole moins
     let cleaned = text.replace(/[^0-9.,-]/g, '').replace(',', '.');
-    
-    // Sécurité : S'assure que si un moins est tapé, il se trouve obligatoirement au début
     if (cleaned.includes('-') && cleaned.indexOf('-') !== 0) {
       cleaned = cleaned.replace('-', '');
     }
-    
     setAmount(cleaned);
   };
 
-  // ✅ Gestion du changement de date
   const onDateChange = (event, selectedDate) => {
-  console.log('🔄 DatePicker event:', event.type);
-  console.log('🔄 DatePicker selectedDate:', selectedDate);
-  
-  // Sur Android, fermer le picker
-  if (Platform.OS === 'android') {
-    setShowDatePicker(false);
-    
-    // Uniquement si l'utilisateur a validé (pas annulé)
-    if (event.type === 'set' && selectedDate) {
-      console.log('✅ Date validée sur Android:', selectedDate);
+    if (Platform.OS === 'android') {
+      setShowDatePicker(false);
+      if (event.type === 'set' && selectedDate) {
+        setDate(selectedDate);
+      }
+    } else if (selectedDate) {
       setDate(selectedDate);
     }
-  } 
-  // Sur iOS, mise à jour en temps réel
-  else if (selectedDate) {
-    console.log('✅ Date mise à jour sur iOS:', selectedDate);
-    setDate(selectedDate);
-  }
-};
+  };
 
   const handleSave = async () => {
     const numAmount = parseFloat(amount);
     
-  //   if (!amount || isNaN(numAmount) || numAmount !== 0) {
-  //     Alert.alert('Erreur', 'Veuillez saisir un montant valide');
-  //     return;
-  //   }
-
-  //   if (!selectedEnvelope) {
-  //     Alert.alert('Erreur', 'Veuillez sélectionner une enveloppe');
-  //     return;
-  //   }
-
-  //    // ✅ AJOUTE CE LOG
-  // console.log('📅 Date sélectionnée:', date);
-  // console.log('📅 Date ISO:', date.toISOString());
-
-  //   // ✅ Passer la date à addExpense
-  //   await addExpense(selectedEnvelope.id, numAmount, description.trim(), date.toISOString());
-  //   navigation.goBack();
-  // };
-
-  if (!amount || isNaN(numAmount) || numAmount === 0) {
+    if (!amount || isNaN(numAmount) || numAmount === 0) {
       Alert.alert('Erreur', 'Veuillez saisir un montant valide différent de 0');
       return;
     }
@@ -172,16 +134,16 @@ export default function AddExpenseScreen({ navigation, route }) {
             />
             <Text style={[styles.currencySymbol, { color: theme.textSecondary }]}>{c}</Text>
           </View>
-       {amount && (
-  <Text style={[styles.amountPreview, { color: theme.textSecondary }]}>
-    {amount === '-' 
-      ? `Remboursement : 0 ${c}` 
-      : parseFloat(amount) < 0 
-        ? `Remboursement : ${formatCurrency(Math.abs(parseFloat(amount)))}` // 👈 Retire le moins ici
-        : formatCurrency(amount)
-    }
-  </Text>
-)}
+          {amount && (
+            <Text style={[styles.amountPreview, { color: theme.textSecondary }]}>
+              {amount === '-' 
+                ? `Remboursement : 0 ${c}` 
+                : parseFloat(amount) < 0 
+                  ? `Remboursement : ${formatCurrency(Math.abs(parseFloat(amount)))}`
+                  : formatCurrency(amount)
+              }
+            </Text>
+          )}
         </View>
 
         {/* Enveloppe */}
@@ -243,7 +205,7 @@ export default function AddExpenseScreen({ navigation, route }) {
           </Text>
         </View>
 
-        {/* ✅ Date - Clickable */}
+        {/* Date */}
         <View style={[styles.section, { backgroundColor: theme.backgroundCard }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Date</Text>
           <TouchableOpacity 
@@ -315,7 +277,7 @@ export default function AddExpenseScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
 
-      {/* ✅ Date Picker */}
+      {/* Date Picker */}
       {showDatePicker && (
         <DateTimePicker
           value={date}
@@ -326,7 +288,7 @@ export default function AddExpenseScreen({ navigation, route }) {
         />
       )}
 
-      {/* ✅ Bouton "Terminé" sur iOS */}
+      {/* Bouton "Terminé" sur iOS */}
       {showDatePicker && Platform.OS === 'ios' && (
         <View style={[styles.datePickerToolbar, { backgroundColor: theme.backgroundCard }]}>
           <TouchableOpacity onPress={() => setShowDatePicker(false)}>
@@ -356,7 +318,8 @@ export default function AddExpenseScreen({ navigation, route }) {
             </View>
             
             <ScrollView>
-              {envelopes.map((envelope) => (
+              {/* ✅ MODIFICATION PREMIUM : On applique le .slice conditionnel ici */}
+              {envelopes.slice(0, premium ? undefined : 3).map((envelope) => (
                 <TouchableOpacity
                   key={envelope.id}
                   style={[styles.envelopeOption, { borderBottomColor: theme.divider }]}
@@ -393,6 +356,8 @@ export default function AddExpenseScreen({ navigation, route }) {
     </KeyboardAvoidingView>
   );
 }
+
+// Les styles restent identiques...
 
 const styles = StyleSheet.create({
   container: {

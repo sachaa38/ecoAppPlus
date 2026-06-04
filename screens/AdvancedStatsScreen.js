@@ -12,6 +12,7 @@ import {
 import { BarChart, LineChart, PieChart } from 'react-native-chart-kit';
 import { useTheme } from '../contexts/ThemeContext';
 import { useBudgetStore } from '../store/budgetStore';
+import { useSettingsStore } from '../store/settingsStore';
 import { useCurrencyFormatter } from '../utils/currency';
 
 const { width } = Dimensions.get('window');
@@ -23,9 +24,17 @@ export default function AdvancedStatsScreen({ navigation }) {
   const currentMonth = useBudgetStore(state => state.currentMonth);
   const formatCurrency = useCurrencyFormatter();
 
-  const [selectedPeriod, setSelectedPeriod] = useState('3months');
+  const selectedPeriod = useSettingsStore(state => state.statsSelectedPeriod);
+  const dailyViewType = useSettingsStore(state => state.statsDailyViewType);
+  const updateSetting = useSettingsStore(state => state.updateSetting);
+
+  const setSelectedPeriod = (value) => updateSetting('statsSelectedPeriod', value);
+  const setDailyViewType = (value) => updateSetting('statsDailyViewType', value);
+
   const [selectedEnvelope, setSelectedEnvelope] = useState(null);
   const [selectedExpenseEnv, setSelectedExpenseEnv] = useState(null);
+  const [selectedDailyEnvelope, setSelectedDailyEnvelope] = useState(null);
+  const [selectedDailyMonth, setSelectedDailyMonth] = useState(currentMonth);
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -83,57 +92,137 @@ export default function AdvancedStatsScreen({ navigation }) {
 
   // ─── Données graphiques (mémoïsées) ────────────────────────────────────────
 
+  const getPastMonths = () => {
+  const months = [];
+  const date = new Date();
+  for (let i = 0; i < 3; i++) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    
+    // Format d'affichage sympa (ex: "Mai 2026")
+    const label = date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    
+    months.push({
+      value: `${year}-${month}`, // Format correspondant à vos clés de transactions ('YYYY-MM')
+      label: label.charAt(0).toUpperCase() + label.slice(1)
+    });
+    
+    date.setMonth(date.getMonth() - 1); // Recule d'un mois
+  }
+  return months;
+};
+
+/// ─── Calcul des dépenses par jour (Cumulé vs Brut) avec choix du mois ───────
+const dailySpendingData = useMemo(() => {
+  // Utilisation du mois spécifiquement sélectionné pour ce graphique
+  const currentTxns = transactions[selectedDailyMonth] || [];
+  
+  const year = parseInt(selectedDailyMonth.split('-')[0], 10);
+  const month = parseInt(selectedDailyMonth.split('-')[1], 10);
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  const dailyAmounts = Array(daysInMonth).fill(0);
+
+  currentTxns.forEach(txn => {
+    if (selectedDailyEnvelope === null || txn.envelopeId === selectedDailyEnvelope) {
+      const txnDate = new Date(txn.date);
+      const day = txnDate.getDate();
+      if (day >= 1 && day <= daysInMonth) {
+        dailyAmounts[day - 1] += txn.amount;
+      }
+    }
+  });
+
+  let finalDataset = [];
+  if (dailyViewType === 'cumulative') {
+    let runningTotal = 0;
+    for (let i = 0; i < daysInMonth; i++) {
+      runningTotal += dailyAmounts[i];
+      finalDataset.push(runningTotal);
+    }
+  } else {
+    finalDataset = dailyAmounts;
+  }
+
+  // ── Modifié ici : Masquage du 31 pour éviter les chevauchements ──
+  const labels = Array.from({ length: daysInMonth }, (_, i) => {
+    const dayNum = i + 1;
+    if (dayNum === 31) return ''; // Cache le texte du 31, mais garde le point sur la courbe
+    return dayNum === 1 || dayNum % 5 === 0 ? `${dayNum}` : '';
+  });
+
+  const legendLabel = dailyViewType === 'cumulative' 
+    ? (selectedDailyEnvelope === null ? 'Total cumulé' : 'Cumulé enveloppe')
+    : (selectedDailyEnvelope === null ? 'Dépenses du jour' : 'Dépenses enveloppe');
+
+  return {
+    labels,
+    datasets: [{ data: finalDataset, color: () => theme.primary, strokeWidth: 3 }],
+    legend: [legendLabel]
+  };
+}, [transactions, selectedDailyMonth, selectedDailyEnvelope, dailyViewType, theme]);
+
   // Évolution globale alloué vs dépensé
-  const evolutionData = useMemo(() => {
-    const months = [...getLastMonths(monthCount)].reverse();
-    const labels = months.map(m =>
-      new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'short' })
-    );
-    const allocated = months.map(m =>
-      monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.allocatedAmount, 0) || 0
-    );
-    const spent = months.map(m =>
-      monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.spentAmount, 0) || 0
-    );
-    return {
-      labels,
-      datasets: [
-        { data: allocated, color: () => theme.primary, strokeWidth: 3 },
-        { data: spent,     color: () => theme.error,   strokeWidth: 3 },
-      ],
-      legend: ['Budget alloué', 'Dépensé'],
-    };
-  }, [selectedPeriod, monthlyBudgets, monthCount, theme]);
+ const evolutionData = useMemo(() => {
+  const months = [...getLastMonths(monthCount)].reverse();
+  
+  // Récupère le nom complet du mois, puis extrait la première lettre en majuscule
+  const labels = months.map(m => {
+    const formatLong = new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'long' });
+    return formatLong.charAt(0).toUpperCase(); // Ex: "mars" -> "M"
+  });
+
+  const allocated = months.map(m =>
+    monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.allocatedAmount, 0) || 0
+  );
+  
+  const spent = months.map(m =>
+    monthlyBudgets[m]?.envelopes.reduce((s, e) => s + e.spentAmount, 0) || 0
+  );
+
+  return {
+    labels,
+    datasets: [
+      { data: allocated, color: () => theme.primary, strokeWidth: 3 },
+      { data: spent,     color: () => theme.error,   strokeWidth: 3 },
+    ],
+    legend: ['Budget', 'Dépensé'],
+  };
+}, [monthlyBudgets, monthCount, theme, getLastMonths]); // Dépendances ajustées
 
   // Évolution d'une enveloppe spécifique
-  const envelopeEvolutionData = useMemo(() => {
-    if (!selectedEnvelope) return null;
-    const months = [...getLastMonths(monthCount)].reverse();
-    const labels = months.map(m =>
-      new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'short' })
-    );
-    return {
-      labels,
-      datasets: [
-        {
-          data: months.map(m =>
-            monthlyBudgets[m]?.envelopes.find(e => e.id === selectedEnvelope)?.allocatedAmount || 0
-          ),
-          color: () => theme.primary,
-          strokeWidth: 2,
-        },
-        {
-          data: months.map(m =>
-            monthlyBudgets[m]?.envelopes.find(e => e.id === selectedEnvelope)?.spentAmount || 0
-          ),
-          color: () => theme.error,
-          strokeWidth: 2,
-        },
-      ],
-      legend: ['Alloué', 'Dépensé'],
-    };
-  }, [selectedEnvelope, selectedPeriod, monthlyBudgets, monthCount, theme]);
+ const envelopeEvolutionData = useMemo(() => {
+  if (!selectedEnvelope) return null;
+  
+  const months = [...getLastMonths(monthCount)].reverse();
+  
+  // Récupère le nom complet du mois, puis extrait la première lettre en majuscule
+  const labels = months.map(m => {
+    const formatLong = new Date(m + '-01').toLocaleDateString('fr-FR', { month: 'long' });
+    return formatLong.charAt(0).toUpperCase(); // Ex: "janvier" -> "J"
+  });
 
+  return {
+    labels,
+    datasets: [
+      {
+        data: months.map(m =>
+          monthlyBudgets[m]?.envelopes.find(e => e.id === selectedEnvelope)?.allocatedAmount || 0
+        ),
+        color: () => theme.primary,
+        strokeWidth: 2,
+      },
+      {
+        data: months.map(m =>
+          monthlyBudgets[m]?.envelopes.find(e => e.id === selectedEnvelope)?.spentAmount || 0
+        ),
+        color: () => theme.error,
+        strokeWidth: 2,
+      },
+    ],
+    legend: ['Budget', 'Dépensé'],
+  };
+}, [selectedEnvelope, monthlyBudgets, monthCount, theme, getLastMonths]); // Dépendances ajustées
   // Dépenses moyennes par enveloppe (top 5)
   const envelopesComparisonData = useMemo(() => {
     const months = getLastMonths(monthCount);
@@ -632,6 +721,133 @@ export default function AdvancedStatsScreen({ navigation }) {
             {renderEmptyState("Aucune dépense enregistrée ce mois.")}
           </View>
         )}
+{/* ── Évolution au fil des jours du mois ── */}
+<View style={styles.section}>
+  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+    Dépenses du mois (Le fil des jours)
+  </Text>
+
+  {/* NOUVEAU : Sélecteur des 3 derniers mois */}
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+    {getPastMonths().map((m) => (
+      <TouchableOpacity
+        key={`month-select-${m.value}`}
+        style={[
+          styles.envelopeChip,
+          {
+            backgroundColor: selectedDailyMonth === m.value ? theme.primary : theme.backgroundCard,
+            borderColor: theme.border,
+            marginRight: 8,
+          },
+        ]}
+        onPress={() => setSelectedDailyMonth(m.value)}
+      >
+        <Text style={[
+          styles.envelopeChipText,
+          { color: selectedDailyMonth === m.value ? theme.textInverse : theme.text, fontWeight: '600' },
+        ]}>
+          📅 {m.label}
+        </Text>
+      </TouchableOpacity>
+    ))}
+  </ScrollView>
+
+  {/* Sélecteur de type de vue (Cumulé / Par date) */}
+  <View style={{ flexDirection: 'row', backgroundColor: theme.backgroundCard, borderRadius: 8, padding: 4, marginBottom: 12 }}>
+    <TouchableOpacity
+      style={{
+        flex: 1,
+        paddingVertical: 8,
+        alignItems: 'center',
+        borderRadius: 6,
+        backgroundColor: dailyViewType === 'cumulative' ? theme.primary : 'transparent',
+      }}
+      onPress={() => setDailyViewType('cumulative')}
+    >
+      <Text style={{ fontSize: 13, fontWeight: '600', color: dailyViewType === 'cumulative' ? theme.textInverse : theme.text }}>
+        📈 Total cumulé
+      </Text>
+    </TouchableOpacity>
+    <TouchableOpacity
+      style={{
+        flex: 1,
+        paddingVertical: 8,
+        alignItems: 'center',
+        borderRadius: 6,
+        backgroundColor: dailyViewType === 'raw' ? theme.primary : 'transparent',
+      }}
+      onPress={() => setDailyViewType('raw')}
+    >
+      <Text style={{ fontSize: 13, fontWeight: '600', color: dailyViewType === 'raw' ? theme.textInverse : theme.text }}>
+        📊 Dépenses par date
+      </Text>
+    </TouchableOpacity>
+  </View>
+
+  {/* Sélecteur d'enveloppes */}
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.envelopeSelector}>
+    <TouchableOpacity
+      style={[
+        styles.envelopeChip,
+        {
+          backgroundColor: selectedDailyEnvelope === null ? theme.primary : theme.backgroundCard,
+          borderColor: theme.border,
+        },
+      ]}
+      onPress={() => setSelectedDailyEnvelope(null)}
+    >
+      <Text style={styles.envelopeChipEmoji}>🛍️</Text>
+      <Text style={[
+        styles.envelopeChipText,
+        { color: selectedDailyEnvelope === null ? theme.textInverse : theme.text },
+      ]}>
+        Toutes les enveloppes
+      </Text>
+    </TouchableOpacity>
+
+    {envelopesList.map((env) => (
+      <TouchableOpacity
+        key={`daily-${env.id}`}
+        style={[
+          styles.envelopeChip,
+          {
+            backgroundColor: selectedDailyEnvelope === env.id ? theme.primary : theme.backgroundCard,
+            borderColor: theme.border,
+          },
+        ]}
+        onPress={() => setSelectedDailyEnvelope(env.id)}
+      >
+        <Text style={styles.envelopeChipEmoji}>{env.icon}</Text>
+        <Text style={[
+          styles.envelopeChipText,
+          { color: selectedDailyEnvelope === env.id ? theme.textInverse : theme.text },
+        ]}>
+          {env.name}
+        </Text>
+      </TouchableOpacity>
+    ))}
+  </ScrollView>
+
+  {/* Graphique */}
+  <View style={[styles.chartCard, { backgroundColor: theme.backgroundCard, marginTop: 12 }]}>
+    <LineChart
+      data={dailySpendingData}
+      width={width - 64}
+      height={220}
+      chartConfig={{
+        ...chartConfig,
+        propsForDots: {
+          r: "1.5", 
+          strokeWidth: "1",
+          stroke: theme.primary
+        }
+      }}
+      style={styles.chart}
+      withInnerLines={false}
+      formatYLabel={(v) => v >= 1000 ? `${(v / 1000).toFixed(1).replace('.0', '')}k` : v.toString()}
+    />
+  </View>
+</View>
 
         {/* ── Plus grosses dépenses par catégorie ── */}
         <View style={styles.section}>
@@ -777,7 +993,7 @@ export default function AdvancedStatsScreen({ navigation }) {
                   <Ionicons name="warning" size={20} color={theme.error} />
                   <Text style={[styles.recommendationText, { color: theme.text }]}>
                     Attention : {overspendingData[0].name} est régulièrement en dépassement
-                    ({overspendingData[0].rate.toFixed(0)}%). Envisagez d'augmenter son budget alloué.
+                    ({overspendingData[0].rate.toFixed(0)}%). Envisagez d'augmenter son budget.
                   </Text>
                 </View>
               )}

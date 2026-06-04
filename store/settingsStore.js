@@ -15,6 +15,8 @@ export const useSettingsStore = create((set, get) => ({
   faceIdEnabled: false,
   userName: '',
   userEmail: '',
+  statsSelectedPeriod: '3months',
+  statsDailyViewType: 'cumulative',
 
   
 
@@ -38,6 +40,8 @@ export const useSettingsStore = create((set, get) => ({
       faceIdEnabled: get().faceIdEnabled,
       userName: get().userName,
       userEmail: get().userEmail,
+      statsSelectedPeriod: get().statsSelectedPeriod,
+      statsDailyViewType: get().statsDailyViewType,
     };
     
     await AsyncStorage.setItem('settings', JSON.stringify(settings));

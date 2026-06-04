@@ -117,7 +117,7 @@ export default function EnvelopesScreen() {
             <View style={styles.amounts}>
               <View style={styles.amountItem}>
                 <Text style={[styles.amountLabel, { color: theme.textSecondary }]}>
-                  Alloué
+                  Budget
                 </Text>
                 <Text style={[styles.amountValue, { color: theme.text }]}>
                   {formatCurrency(envelope.allocatedAmount)}
@@ -135,7 +135,7 @@ export default function EnvelopesScreen() {
               
               <View style={styles.amountItem}>
                 <Text style={[styles.amountLabel, { color: theme.textSecondary }]}>
-                  Reste
+                  Solde
                 </Text>
                 <Text style={[
                   styles.amountValue,

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../contexts/ThemeContext';
+import { identifyUser, openSubscriptionManagement } from '../config/purchases';
 import { useBudgetStore } from '../store/budgetStore';
 import { useSettingsStore } from '../store/settingsStore';
 
@@ -94,7 +95,11 @@ export default function ProfileScreen({ navigation }) {
 
     await updateSetting('userName', name.trim());
     await updateSetting('userEmail', email.trim());
-    
+
+    if (email.trim()) {
+      await identifyUser(email.trim());
+    }
+
     setHasChanges(false);
     Alert.alert('Succès', 'Profil mis à jour');
   };
@@ -206,19 +211,13 @@ export default function ProfileScreen({ navigation }) {
   const handleCancelSubscription = () => {
     Alert.alert(
       'Annuler l\'abonnement Premium',
-      'Êtes-vous sûr de vouloir annuler votre abonnement Premium ? Vous perdrez l\'accès aux fonctionnalités suivantes :\n\n• Enveloppes illimitées\n• Statistiques avancées\n• Historique complet\n• Thèmes personnalisés\n• Export de données',
+      'Pour annuler votre abonnement, vous serez redirigé vers le Google Play Store.\n\nVous conserverez l\'accès Premium jusqu\'à la fin de la période en cours.',
       [
-        { text: 'Non, conserver Premium', style: 'cancel' },
+        { text: 'Garder Premium', style: 'cancel' },
         {
-          text: 'Oui, annuler',
+          text: 'Gérer sur Play Store',
           style: 'destructive',
-          onPress: async () => {
-            await setPremium(false);
-            Alert.alert(
-              'Abonnement annulé',
-              'Votre abonnement Premium a été annulé. Vous conservez l\'accès jusqu\'à la fin de la période de facturation en cours.'
-            );
-          },
+          onPress: openSubscriptionManagement,
         },
       ]
     );

@@ -11,17 +11,20 @@ import { useSettingsStore } from '../store/settingsStore';
 let configurePurchases: () => Promise<void>;
 let checkPremiumStatus: () => Promise<boolean>;
 let setupPurchaseListener: (cb: (isPremium: boolean) => void) => { remove?: () => void } | null;
+let identifyUser: (email: string) => Promise<void>;
 
 try {
   const purchases = require('../config/purchases');
   configurePurchases = purchases.configurePurchases;
   checkPremiumStatus = purchases.checkPremiumStatus;
   setupPurchaseListener = purchases.setupPurchaseListener;
+  identifyUser = purchases.identifyUser;
 } catch (e) {
   console.warn('⚠️ Module purchases non disponible');
   configurePurchases = async () => {};
   checkPremiumStatus = async () => false;
   setupPurchaseListener = () => null;
+  identifyUser = async () => {};
 }
 
 export default function RootLayout() {
@@ -53,11 +56,17 @@ export default function RootLayout() {
 try {
   await configurePurchases();
 
+  // Si l'utilisateur a déjà un email enregistré, on l'identifie dans RevenueCat
+  const savedEmail = useSettingsStore.getState().userEmail;
+  if (savedEmail) {
+    await identifyUser(savedEmail);
+  }
+
   const isPremiumOnline = await checkPremiumStatus();
 
-  // ✅ Toujours prendre le max entre local et online
+  // En prod, RevenueCat fait autorité. En dev, le flag local l'emporte sur false pour garder le premium dev.
   const isPremiumLocal = useBudgetStore.getState().isPremium;
-  const finalStatus = isPremiumOnline || isPremiumLocal;
+  const finalStatus = __DEV__ ? (isPremiumOnline || isPremiumLocal) : isPremiumOnline;
 
   await useBudgetStore.getState().setPremium(finalStatus);
   console.log('✅ Statut Premium:', finalStatus, '(online:', isPremiumOnline, '/ local:', isPremiumLocal, ')');

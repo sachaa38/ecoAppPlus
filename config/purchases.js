@@ -4,7 +4,7 @@ const REVENUECAT_ANDROID_KEY = 'goog_TrnfmCChxAOchrtIJeAoEZoddOC'; // ← Ta cl�
 
 export const configurePurchases = async () => {
   try {
-    Purchases.setLogLevel(LOG_LEVEL.DEBUG); // Retirer en production
+    if (__DEV__) Purchases.setLogLevel(LOG_LEVEL.DEBUG);
     await Purchases.configure({ apiKey: REVENUECAT_ANDROID_KEY });
     console.log('✅ RevenueCat configuré');
   } catch (error) {
@@ -70,6 +70,15 @@ export const checkPremiumStatus = async () => {
   }
 };
 
+export const identifyUser = async (email) => {
+  try {
+    await Purchases.logIn(email);
+    console.log('✅ Utilisateur identifié dans RevenueCat:', email);
+  } catch (error) {
+    console.error('❌ Erreur identification RevenueCat:', error);
+  }
+};
+
 // Ouvre la gestion d'abonnement Google Play
 export const openSubscriptionManagement = async () => {
   try {
@@ -82,8 +91,9 @@ export const openSubscriptionManagement = async () => {
 };
 
 export const setupPurchaseListener = (onPremiumChange) => {
-  Purchases.addCustomerInfoUpdateListener((customerInfo) => {
+  const remove = Purchases.addCustomerInfoUpdateListener((customerInfo) => {
     const isPremium = customerInfo.entitlements.active['premium'] !== undefined;
     onPremiumChange(isPremium);
   });
+  return { remove };
 };

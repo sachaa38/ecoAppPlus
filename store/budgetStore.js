@@ -10,16 +10,18 @@ const STORAGE_KEYS = {
   IS_PREMIUM: '@isPremium',
   AUTO_ROLLOVER_ENVELOPE: '@autoRolloverEnvelope',
   CLOSED_MONTHS: '@closedMonths',
+  BUDGET_HISTORY: '@budgetHistory',
 };
 
 export const useBudgetStore = create((set, get) => ({
   currentMonth: new Date().toISOString().slice(0, 7),
   monthlyBudgets: {},
   transactions: {},
-  isPremium: false,
+  isPremium: __DEV__,
   autoRolloverEnvelope: true,
   sortOrder: 'default',
   closedMonths: [], // Liste des mois clôturés ['2026-03', '2026-04']
+  budgetHistory: [],
 
   initStore: async () => {
   console.log('initStore: Début du chargement...');
@@ -29,46 +31,18 @@ export const useBudgetStore = create((set, get) => ({
     get().loadCurrentMonth(),
     get().loadPremiumStatus(),
     get().loadAutoRolloverEnvelope(),
-    get().loadClosedMonths(), // ✅ Ajouter le chargement des mois clôturés
+    get().loadClosedMonths(),
+    get().loadBudgetHistory(),
   ]);
 
-  const today = new Date();
-  const realMonth = today.toISOString().slice(0, 7);
-  const dayOfMonth = today.getDate();
+  const realMonth = new Date().toISOString().slice(0, 7);
+  const { currentMonth } = get();
 
-
-  console.log('🧪 TEST - Jour forcé à:', dayOfMonth);
-  const { currentMonth, closedMonths, autoRolloverEnvelope, monthlyBudgets } = get();
-  
-  console.log('🔍 initStore - Mois stocké:', currentMonth, '| Mois réel:', realMonth, '| Jour:', dayOfMonth);
-
-  // ✅ Si on est le 5 ou après ET mois pas clôturé ET rollover activé
-  if (dayOfMonth >= 5 && realMonth > currentMonth && !closedMonths.includes(currentMonth) && autoRolloverEnvelope) {
-    console.log('📅 Jour >= 5 et mois non clôturé, rollover automatique...');
-    
-    // Boucle pour gérer plusieurs mois si l'app n'a pas été ouverte longtemps
-    let month = currentMonth;
-    while (month < realMonth) {
-      const result = await get().rolloverToNextMonth();
-      if (!result.success) {
-        console.error('❌ Rollover échoué:', result.message);
-        break;
-      }
-      month = get().currentMonth;
-    }
-    console.log('✅ Rollover automatique terminé vers', realMonth);
-  } 
-  // ✅ Si on est avant le 5 mais mois différent, juste initialiser sans rollover
-  else if (realMonth > currentMonth) {
-    console.log('📅 Nouveau mois mais avant le 5, pas de rollover auto');
+  if (realMonth !== currentMonth) {
     set({ currentMonth: realMonth });
     await get().saveCurrentMonth();
-    await get().initializeMonth();
   }
-  // ✅ Même mois, juste initialiser
-  else {
-    await get().initializeMonth();
-  }
+  await get().initializeMonth();
 
   console.log('initStore: Chargement terminé');
 },
@@ -273,175 +247,228 @@ export const useBudgetStore = create((set, get) => ({
     await get().saveAutoRolloverEnvelope();
   },
 
+// ===== SYSTEME DE CALCUL FIXE ET STABLE =====
+  calculateRolloverAmount: (allocated, remaining, mode) => {
+    const currentAllocated = allocated || 0;
+    const currentRemaining = remaining || 0;
+
+    switch (mode) {
+      case 'remaining':
+        return currentRemaining; // Uniquement le solde restant
+      case 'budget':
+        return currentAllocated; // Uniquement le budget initial de base
+      case 'both':
+        return currentRemaining; // Solde restant, pénalité incluse si déficit
+      case 'none':
+      default:
+        return 0; // Repart à zéro absolu
+    }
+  },
+
   // ===== INITIALISATION MOIS + ROLLOVER AUTO =====
 
-  initializeMonth: async () => {
-    const realMonth = new Date().toISOString().slice(0, 7);
-    const { currentMonth, monthlyBudgets, transactions, autoRolloverEnvelope } = get();
+  // initializeMonth: async () => {
+  //   const realMonth = new Date().toISOString().slice(0, 7);
+  //   const { currentMonth, monthlyBudgets, transactions, autoRolloverEnvelope } = get();
     
-    console.log('🔍 initializeMonth - Mois stocké:', currentMonth, '| Mois réel:', realMonth);
+  //   console.log('🔍 initializeMonth - Mois stocké:', currentMonth, '| Mois réel:', realMonth);
     
     // ═══ CAS 1 : Changement de mois détecté ═══
-    if (realMonth > currentMonth && autoRolloverEnvelope) {
-      console.log('📅 CHANGEMENT DE MOIS DÉTECTÉ ! Rollover automatique...');
+    // if (realMonth > currentMonth && autoRolloverEnvelope) {
+    //   console.log('📅 CHANGEMENT DE MOIS DÉTECTÉ ! Rollover automatique...');
       
-      // Trouver le dernier mois connu
-      const allMonths = Object.keys(monthlyBudgets).sort();
-      const lastKnownMonth = allMonths.filter(m => m <= currentMonth).pop() 
-        || allMonths[0];
+    //   // Trouver le dernier mois connu
+    //   const allMonths = Object.keys(monthlyBudgets).sort();
+    //   const lastKnownMonth = allMonths.filter(m => m <= currentMonth).pop() 
+    //     || allMonths[0];
 
-      console.log('📅 Dernier mois connu:', lastKnownMonth);
+    //   console.log('📅 Dernier mois connu:', lastKnownMonth);
 
-      if (!lastKnownMonth) {
-        // Vrai premier lancement, aucun mois du tout
-        set({ currentMonth: realMonth });
-        await get().saveCurrentMonth();
-        return;
-      }
+    //   if (!lastKnownMonth) {
+    //     // Vrai premier lancement, aucun mois du tout
+    //     set({ currentMonth: realMonth });
+    //     await get().saveCurrentMonth();
+    //     return;
+    //   }
       
-      const updatedBudgets = { ...monthlyBudgets };
-      let month = lastKnownMonth;
+    //   const updatedBudgets = { ...monthlyBudgets };
+    //   let month = lastKnownMonth;
       
-      while (month < realMonth) {
-        const budget = updatedBudgets[month];
+    //   while (month < realMonth) {
+    //     const budget = updatedBudgets[month];
         
-        if (budget) {
-          const date = new Date(month + '-01');
-          date.setMonth(date.getMonth() + 1);
-          const nextMonth = date.toISOString().slice(0, 7);
+    //     if (budget) {
+    //       const date = new Date(month + '-01');
+    //       date.setMonth(date.getMonth() + 1);
+    //       const nextMonth = date.toISOString().slice(0, 7);
           
-          console.log(`🔄 Rollover ${month} → ${nextMonth}`);
+    //       console.log(`🔄 Rollover ${month} → ${nextMonth}`);
           
-          // ✅ Si le mois suivant existe déjà (planifié à l'avance)
-          if (updatedBudgets[nextMonth]) {
-            console.log(`📋 Le mois ${nextMonth} existe déjà (planifié), ajout du rollover...`);
+    //       // ✅ Si le mois suivant existe déjà (planifié à l'avance)
+    //       if (updatedBudgets[nextMonth]) {
+    //         console.log(`📋 Le mois ${nextMonth} existe déjà (planifié), ajout du rollover...`);
             
-            const existingBudget = updatedBudgets[nextMonth];
-            const monthTransactions = transactions[nextMonth] || [];
+    //         const existingBudget = updatedBudgets[nextMonth];
+    //         const monthTransactions = transactions[nextMonth] || [];
             
-            const updatedEnvelopesWithRollover = budget.envelopes.map((env) => {
-              // Trouver l'enveloppe correspondante dans le mois planifié
-              const existingEnv = existingBudget.envelopes.find(e => e.id === env.id);
+    //         const updatedEnvelopesWithRollover = budget.envelopes.map((env) => {
+    //           // Trouver l'enveloppe correspondante dans le mois planifié
+    //           const existingEnv = existingBudget.envelopes.find(e => e.id === env.id);
               
-              if (!existingEnv) {
-                // L'enveloppe n'existe pas dans le mois planifié, créer normalement
-                return {
-                  ...env,
-                  id: env.id,
-                  allocatedAmount: env.rolloverEnabled 
-                    ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-                    : env.allocatedAmount,
-                  spentAmount: 0,
-                  remainingAmount: env.rolloverEnabled 
-                    ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-                    : env.allocatedAmount,
-                };
-              }
+    //           if (!existingEnv) {
+    //             // L'enveloppe n'existe pas dans le mois planifié, créer normalement
+    //             return {
+    //               ...env,
+    //               id: env.id,
+    //               allocatedAmount: env.rolloverEnabled 
+    //                 ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //                 : env.allocatedAmount,
+    //               spentAmount: 0,
+    //               remainingAmount: env.rolloverEnabled 
+    //                 ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //                 : env.allocatedAmount,
+    //             };
+    //           }
               
-              // ✅ Ajouter le rollover au montant déjà planifié
-              const rolloverAmount = env.rolloverEnabled ? Math.max(0, env.remainingAmount) : 0;
-              const newAllocated = existingEnv.allocatedAmount + rolloverAmount;
+    //           // ✅ Ajouter le rollover au montant déjà planifié
+    //           const rolloverAmount = env.rolloverEnabled ? Math.max(0, env.remainingAmount) : 0;
+    //           const newAllocated = existingEnv.allocatedAmount + rolloverAmount;
               
-              // Recalculer avec les transactions existantes
-              const envTransactions = monthTransactions.filter(txn => txn.envelopeId === env.id);
-              const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
+    //           // Recalculer avec les transactions existantes
+    //           const envTransactions = monthTransactions.filter(txn => txn.envelopeId === env.id);
+    //           const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
               
-              console.log(`💰 ${env.name}: Planifié ${existingEnv.allocatedAmount}€ + Rollover ${rolloverAmount}€ = ${newAllocated}€`);
+    //           console.log(`💰 ${env.name}: Planifié ${existingEnv.allocatedAmount}€ + Rollover ${rolloverAmount}€ = ${newAllocated}€`);
               
-              return {
-                ...existingEnv,
-                allocatedAmount: newAllocated,
-                spentAmount,
-                remainingAmount: newAllocated - spentAmount,
-                rolloverEnabled: env.rolloverEnabled, // Garder le paramètre du mois actuel
-              };
-            });
+    //           return {
+    //             ...existingEnv,
+    //             allocatedAmount: newAllocated,
+    //             spentAmount,
+    //             remainingAmount: newAllocated - spentAmount,
+    //             rolloverEnabled: env.rolloverEnabled, // Garder le paramètre du mois actuel
+    //           };
+    //         });
             
-            updatedBudgets[nextMonth] = {
-              ...existingBudget,
-              totalBudget: updatedEnvelopesWithRollover.reduce((sum, env) => sum + env.allocatedAmount, 0),
-              envelopes: updatedEnvelopesWithRollover,
-            };
-          } else {
-            // ✅ Mois suivant n'existe pas, créer avec rollover normal
-            console.log(`🔄 Rollover ${month} → ${nextMonth}`);
+    //         updatedBudgets[nextMonth] = {
+    //           ...existingBudget,
+    //           totalBudget: updatedEnvelopesWithRollover.reduce((sum, env) => sum + env.allocatedAmount, 0),
+    //           envelopes: updatedEnvelopesWithRollover,
+    //         };
+    //       } else {
+    //         // ✅ Mois suivant n'existe pas, créer avec rollover normal
+    //         console.log(`🔄 Rollover ${month} → ${nextMonth}`);
             
-            const nextEnvelopes = budget.envelopes.map((env) => ({
-              ...env,
-              id: env.id,
-              allocatedAmount: env.rolloverEnabled 
-                ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-                : env.allocatedAmount,
-              spentAmount: 0,
-              remainingAmount: env.rolloverEnabled 
-                ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-                : env.allocatedAmount,
-            }));
+    //         const nextEnvelopes = budget.envelopes.map((env) => ({
+    //           ...env,
+    //           id: env.id,
+    //           allocatedAmount: env.rolloverEnabled 
+    //             ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //             : env.allocatedAmount,
+    //           spentAmount: 0,
+    //           remainingAmount: env.rolloverEnabled 
+    //             ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //             : env.allocatedAmount,
+    //         }));
             
-            updatedBudgets[nextMonth] = {
-              id: nextMonth,
-              month: nextMonth,
-              totalBudget: nextEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
-              envelopes: nextEnvelopes,
-              createdAt: new Date().toISOString(),
-            };
-          }
+    //         updatedBudgets[nextMonth] = {
+    //           id: nextMonth,
+    //           month: nextMonth,
+    //           totalBudget: nextEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
+    //           envelopes: nextEnvelopes,
+    //           createdAt: new Date().toISOString(),
+    //         };
+    //       }
           
-          // Logs pour vérifier les montants
-          updatedBudgets[nextMonth].envelopes.forEach(env => {
-            console.log(`📊 ${env.name} → alloué: ${env.allocatedAmount}€ | dépensé: ${env.spentAmount}€ | restant: ${env.remainingAmount}€`);
-          });
-        }
+    //       // Logs pour vérifier les montants
+    //       updatedBudgets[nextMonth].envelopes.forEach(env => {
+    //         console.log(`📊 ${env.name} → alloué: ${env.allocatedAmount}€ | dépensé: ${env.spentAmount}€ | restant: ${env.remainingAmount}€`);
+    //       });
+    //     }
         
-        const date = new Date(month + '-01');
-        date.setMonth(date.getMonth() + 1);
-        month = date.toISOString().slice(0, 7);
-      }
-      
-      set({ 
-        currentMonth: realMonth,
-        monthlyBudgets: { ...updatedBudgets }
-      });
-      
-      await get().saveBudgets();
-      await get().saveCurrentMonth();
-      
-      console.log('✅ Rollover terminé, mois actuel:', realMonth);
-      return;
-    }
+    //     const date = new Date(month + '-01');
+    //     date.setMonth(date.getMonth() + 1);
+    //     month = date.toISOString().slice(0, 7);
+    //   }
+
+  
+  
+  // ===== NAVIGATION MOIS =====
+  
+  // setCurrentMonth: async (monthString) => {
+  //   set({ currentMonth: monthString });
+  //   await get().saveCurrentMonth();
+  // },
+
+  // goToPreviousMonth: async () => {
+  //   const { currentMonth, monthlyBudgets, isPremium } = get();
     
-    // ═══ CAS 2 : Mois actuel n'existe pas (1ère utilisation) ═══
-    if (!monthlyBudgets[currentMonth]) {
-      console.log('🆕 Premier mois, création...');
+  //   const allMonths = Object.keys(monthlyBudgets).sort();
+  //   const currentIndex = allMonths.indexOf(currentMonth);
+    
+  //   if (!isPremium) {
+  //     const availableMonths = allMonths.slice(-3);
+  //     const currentIndexInAvailable = availableMonths.indexOf(currentMonth);
       
+  //     if (currentIndexInAvailable > 0) {
+  //       set({ currentMonth: availableMonths[currentIndexInAvailable - 1] });
+  //       await get().saveCurrentMonth();
+  //       return { success: true };
+  //     } else {
+  //       return { success: false, message: 'Version premium requise pour accéder à plus d\'historique' };
+  //     }
+  //   }
+    
+  //   if (currentIndex > 0) {
+  //     set({ currentMonth: allMonths[currentIndex - 1] });
+  //     await get().saveCurrentMonth();
+  //     return { success: true };
+  //   }
+    
+  //   return { success: false, message: 'Vous êtes au premier mois' };
+  // },
+
+
+  // goToNextMonth: async () => {
+  //   const { currentMonth, monthlyBudgets, isPremium } = get();
+  //   const today = new Date().toISOString().slice(0, 7);
+
+ initializeMonth: async () => {
+    const { currentMonth, monthlyBudgets } = get();
+
+    if (!monthlyBudgets[currentMonth]) {
+      // Trouver le mois précédent le plus récent pour hériter des paramètres
+      const previousMonth = Object.keys(monthlyBudgets)
+        .filter(m => m < currentMonth)
+        .sort()
+        .reverse()[0];
+
+      const sourceEnvelopes = previousMonth
+        ? monthlyBudgets[previousMonth].envelopes.map((env) => ({
+            ...env,
+            allocatedAmount: 0,
+            spentAmount: 0,
+            remainingAmount: 0,
+          }))
+        : DEFAULT_ENVELOPES.map((env, index) => ({
+            ...env,
+            id: `env-${index}`,
+            allocatedAmount: 0,
+            spentAmount: 0,
+            remainingAmount: 0,
+            rolloverMode: 'both',
+          }));
+
       const newBudget = {
         id: currentMonth,
         month: currentMonth,
         totalBudget: 0,
-        envelopes: DEFAULT_ENVELOPES.map((env, index) => ({
-          ...env,
-          id: `env-${index}`,
-          allocatedAmount: 0,
-          spentAmount: 0,
-          remainingAmount: 0,
-          rolloverEnabled: true,
-        })),
+        envelopes: sourceEnvelopes,
         createdAt: new Date().toISOString(),
       };
-      
-      set({
-        monthlyBudgets: {
-          ...monthlyBudgets,
-          [currentMonth]: newBudget,
-        },
-      });
-      
+
+      set({ monthlyBudgets: { ...monthlyBudgets, [currentMonth]: newBudget } });
       await get().saveBudgets();
-      console.log('✅ Premier mois créé:', currentMonth);
-      return;
     }
-    
-    console.log('✅ Mois actuel déjà existant, rien à faire');
   },
   
   // ===== NAVIGATION MOIS =====
@@ -593,6 +620,16 @@ export const useBudgetStore = create((set, get) => ({
       });
       
       await get().saveBudgets();
+      await get().addBudgetHistoryEntry({
+        type: 'envelope_added',
+        month: currentMonth,
+        envelopeId: newEnvelope.id,
+        envelopeName: name,
+        envelopeIcon: icon,
+        envelopeColor: color,
+        oldAmount: null,
+        newAmount: 0,
+      });
       return { success: true };
     } catch (error) {
       console.error('❌ Erreur ajout enveloppe:', error);
@@ -615,23 +652,37 @@ export const useBudgetStore = create((set, get) => ({
         };
       }
       
+      const envelopeToDelete = currentBudget.envelopes.find(e => e.id === envelopeId);
+
       const updatedEnvelopes = currentBudget.envelopes.filter(
         e => e.id !== envelopeId || e.isDefault
       );
-      
+
       const updatedBudget = {
         ...currentBudget,
         envelopes: updatedEnvelopes,
       };
-      
+
       set({
         monthlyBudgets: {
           ...monthlyBudgets,
           [currentMonth]: updatedBudget,
         },
       });
-      
+
       await get().saveBudgets();
+      if (envelopeToDelete) {
+        await get().addBudgetHistoryEntry({
+          type: 'envelope_deleted',
+          month: currentMonth,
+          envelopeId: envelopeId,
+          envelopeName: envelopeToDelete.name,
+          envelopeIcon: envelopeToDelete.icon,
+          envelopeColor: envelopeToDelete.color,
+          oldAmount: envelopeToDelete.allocatedAmount,
+          newAmount: null,
+        });
+      }
       return { success: true };
     } catch (error) {
       console.error('❌ Erreur suppression enveloppe:', error);
@@ -701,6 +752,32 @@ export const useBudgetStore = create((set, get) => ({
     }
   },
 
+  // ===== CHANGEMENT DE MODE DE REPORT DEPUIS L'UI =====
+  setEnvelopeRolloverMode: async (envelopeId, mode) => {
+    try {
+      const { currentMonth, monthlyBudgets } = get();
+      const currentBudget = monthlyBudgets[currentMonth];
+      
+      const updatedEnvelopes = currentBudget.envelopes.map(env => {
+        if (env.id === envelopeId) {
+          return { ...env, rolloverMode: mode };
+        }
+        return env;
+      });
+      
+      const updatedBudget = { ...currentBudget, envelopes: updatedEnvelopes };
+      
+      set({
+        monthlyBudgets: { ...monthlyBudgets, [currentMonth]: updatedBudget },
+      });
+      
+      await get().saveBudgets();
+      console.log(`✅ Mode rollover mis à jour pour ${envelopeId} : ${mode}`);
+    } catch (error) {
+      console.error('❌ Erreur modification mode rollover:', error);
+    }
+  },
+
   allocateToEnvelope: async (envelopeId, amount) => {
     try {
       const { currentMonth, monthlyBudgets } = get();
@@ -741,19 +818,19 @@ export const useBudgetStore = create((set, get) => ({
     }
   },
 
-  // ===== TRANSACTIONS =====
+  // // ===== TRANSACTIONS =====
   
   addExpense: async (envelopeId, amount, description, dateTransaction) => {
-     const { currentMonth } = get();
-  
-  // ✅ Bloquer si mois clôturé
-  if (get().isMonthClosed(currentMonth)) {
-    return { success: false, message: 'Ce mois est clôturé, impossible d\'ajouter une dépense' };
-  }
     try {
-      const { currentMonth, monthlyBudgets, transactions } = get();
-      const currentBudget = monthlyBudgets[currentMonth];
-      
+      const { monthlyBudgets, transactions } = get();
+      const _d = new Date(dateTransaction);
+    const transactionMonth = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}`;
+      const targetBudget = monthlyBudgets[transactionMonth];
+
+      if (!targetBudget) {
+        return { success: false, message: 'Aucun budget trouvé pour ce mois' };
+      }
+
       const newTransaction = {
         id: `txn-${Date.now()}`,
         envelopeId: envelopeId,
@@ -762,16 +839,16 @@ export const useBudgetStore = create((set, get) => ({
         date: dateTransaction,
         type: 'expense',
       };
-      
-      const monthTransactions = transactions[currentMonth] || [];
+
+      const monthTransactions = transactions[transactionMonth] || [];
       set({
         transactions: {
           ...transactions,
-          [currentMonth]: [...monthTransactions, newTransaction],
+          [transactionMonth]: [...monthTransactions, newTransaction],
         },
       });
-      
-      const updatedEnvelopes = currentBudget.envelopes.map(env => {
+
+      const updatedEnvelopes = targetBudget.envelopes.map(env => {
         if (env.id === envelopeId) {
           return {
             ...env,
@@ -781,16 +858,16 @@ export const useBudgetStore = create((set, get) => ({
         }
         return env;
       });
-      
+
       const updatedBudget = {
-        ...currentBudget,
+        ...targetBudget,
         envelopes: updatedEnvelopes,
       };
-      
+
       set({
         monthlyBudgets: {
           ...monthlyBudgets,
-          [currentMonth]: updatedBudget,
+          [transactionMonth]: updatedBudget,
         },
       });
       
@@ -848,12 +925,16 @@ export const useBudgetStore = create((set, get) => ({
 
   updateExpense: async (transactionId, envelopeId, newAmount, newDescription, newDate) => {
     try {
-      const { currentMonth, monthlyBudgets, transactions } = get();
-      const currentBudget = monthlyBudgets[currentMonth];
-      const monthTransactions = transactions[currentMonth] || [];
+      const { monthlyBudgets, transactions } = get();
 
-      // Trouver l'ancienne transaction
-      const oldTransaction = monthTransactions.find(txn => txn.id === transactionId);
+      // Chercher la transaction dans tous les mois
+      let oldMonth = null;
+      let oldTransaction = null;
+      for (const [month, txns] of Object.entries(transactions)) {
+        const found = txns.find(txn => txn.id === transactionId);
+        if (found) { oldMonth = month; oldTransaction = found; break; }
+      }
+
       if (!oldTransaction) {
         console.error('❌ Transaction introuvable');
         return;
@@ -862,214 +943,389 @@ export const useBudgetStore = create((set, get) => ({
       const oldEnvelopeId = oldTransaction.envelopeId;
       const oldAmount = oldTransaction.amount;
 
-      // Mettre à jour la transaction
-      const updatedTransactions = monthTransactions.map(txn => {
-        if (txn.id === transactionId) {
-          return {
-            ...txn,
-            envelopeId: envelopeId,
-            amount: newAmount,
-            description: newDescription,
-            date: newDate,
-          };
-        }
-        return txn;
-      });
+      // Dériver le nouveau mois en heure locale
+      const _d = new Date(newDate);
+      const newMonth = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}`;
 
-      // Mettre à jour les enveloppes
-      const updatedEnvelopes = currentBudget.envelopes.map(env => {
-        // ✅ CAS 1 : Même enveloppe, juste changer le montant
-        if (env.id === oldEnvelopeId && oldEnvelopeId === envelopeId) {
-          const difference = newAmount - oldAmount; // Peut être positif ou négatif
-          const newSpent = env.spentAmount + difference;
-          return {
-            ...env,
-            spentAmount: newSpent,
-            remainingAmount: env.allocatedAmount - newSpent,
-          };
-        }
-        
-        // ✅ CAS 2 : Enveloppe différente - Retirer de l'ancienne
-        if (env.id === oldEnvelopeId && oldEnvelopeId !== envelopeId) {
-          const newSpent = env.spentAmount - oldAmount;
-          return {
-            ...env,
-            spentAmount: newSpent,
-            remainingAmount: env.allocatedAmount - newSpent,
-          };
-        }
-        
-        // ✅ CAS 3 : Enveloppe différente - Ajouter à la nouvelle
-        if (env.id === envelopeId && oldEnvelopeId !== envelopeId) {
-          const newSpent = env.spentAmount + newAmount;
-          return {
-            ...env,
-            spentAmount: newSpent,
-            remainingAmount: env.allocatedAmount - newSpent,
-          };
-        }
-        
-        return env;
-      });
-
-      const updatedBudget = {
-        ...currentBudget,
-        envelopes: updatedEnvelopes,
+      const updatedTransaction = {
+        ...oldTransaction,
+        envelopeId,
+        amount: newAmount,
+        description: newDescription,
+        date: newDate,
       };
 
-      set({
-        transactions: {
-          ...transactions,
-          [currentMonth]: updatedTransactions,
-        },
-        monthlyBudgets: {
-          ...monthlyBudgets,
-          [currentMonth]: updatedBudget,
-        },
-      });
+      let updatedTransactions = { ...transactions };
+      let updatedMonthlyBudgets = { ...monthlyBudgets };
+
+      if (oldMonth === newMonth) {
+        // Même mois — mise à jour sur place
+        updatedTransactions[oldMonth] = transactions[oldMonth].map(txn =>
+          txn.id === transactionId ? updatedTransaction : txn
+        );
+
+        const budget = monthlyBudgets[oldMonth];
+        if (budget) {
+          updatedMonthlyBudgets[oldMonth] = {
+            ...budget,
+            envelopes: budget.envelopes.map(env => {
+              if (env.id === oldEnvelopeId && oldEnvelopeId === envelopeId) {
+                const newSpent = env.spentAmount + (newAmount - oldAmount);
+                return { ...env, spentAmount: newSpent, remainingAmount: env.allocatedAmount - newSpent };
+              }
+              if (env.id === oldEnvelopeId && oldEnvelopeId !== envelopeId) {
+                const newSpent = env.spentAmount - oldAmount;
+                return { ...env, spentAmount: newSpent, remainingAmount: env.allocatedAmount - newSpent };
+              }
+              if (env.id === envelopeId && oldEnvelopeId !== envelopeId) {
+                const newSpent = env.spentAmount + newAmount;
+                return { ...env, spentAmount: newSpent, remainingAmount: env.allocatedAmount - newSpent };
+              }
+              return env;
+            }),
+          };
+        }
+      } else {
+        // Mois différent — déplacer la transaction
+        updatedTransactions[oldMonth] = (transactions[oldMonth] || []).filter(txn => txn.id !== transactionId);
+        updatedTransactions[newMonth] = [...(transactions[newMonth] || []), updatedTransaction];
+
+        // Soustraire du mois source
+        const oldBudget = monthlyBudgets[oldMonth];
+        if (oldBudget) {
+          updatedMonthlyBudgets[oldMonth] = {
+            ...oldBudget,
+            envelopes: oldBudget.envelopes.map(env => {
+              if (env.id === oldEnvelopeId) {
+                const newSpent = env.spentAmount - oldAmount;
+                return { ...env, spentAmount: newSpent, remainingAmount: env.allocatedAmount - newSpent };
+              }
+              return env;
+            }),
+          };
+        }
+
+        // Ajouter au mois destination
+        const newBudget = monthlyBudgets[newMonth];
+        if (newBudget) {
+          updatedMonthlyBudgets[newMonth] = {
+            ...newBudget,
+            envelopes: newBudget.envelopes.map(env => {
+              if (env.id === envelopeId) {
+                const newSpent = env.spentAmount + newAmount;
+                return { ...env, spentAmount: newSpent, remainingAmount: env.allocatedAmount - newSpent };
+              }
+              return env;
+            }),
+          };
+        }
+      }
+
+      set({ transactions: updatedTransactions, monthlyBudgets: updatedMonthlyBudgets });
 
       await get().saveBudgets();
       await get().saveTransactions();
-      
       console.log('✅ Transaction modifiée');
     } catch (error) {
       console.error('❌ Erreur modification transaction:', error);
     }
   },
+  
 
- rolloverToNextMonth: async () => {
-  try {
-    const { currentMonth, monthlyBudgets, transactions, closedMonths } = get(); // ✅ Tout récupérer en une fois
+//  rolloverToNextMonth: async () => {
+//   try {
+//     const { currentMonth, monthlyBudgets, transactions, closedMonths } = get(); // ✅ Tout récupérer en une fois
     
-    // ✅ Vérifier si déjà clôturé
-    if (closedMonths.includes(currentMonth)) {
-      console.log('⚠️ Mois déjà clôturé, rollover ignoré');
-      return { success: false, message: 'Ce mois est déjà clôturé' };
-    }
+//     // ✅ Vérifier si déjà clôturé
+//     if (closedMonths.includes(currentMonth)) {
+//       console.log('⚠️ Mois déjà clôturé, rollover ignoré');
+//       return { success: false, message: 'Ce mois est déjà clôturé' };
+//     }
     
-    const currentBudget = monthlyBudgets[currentMonth];
-    console.log('🔄 [ROLLOVER] Mois actuel:', currentMonth);
+//     const currentBudget = monthlyBudgets[currentMonth];
+//     console.log('🔄 [ROLLOVER] Mois actuel:', currentMonth);
     
-    // ✅ Calcul manuel du mois suivant
-    const [year, month] = currentMonth.split('-').map(Number);
-    let nextYear = year;
-    let nextMonthNum = month + 1;
+//     // ✅ Calcul manuel du mois suivant
+//     const [year, month] = currentMonth.split('-').map(Number);
+//     let nextYear = year;
+//     let nextMonthNum = month + 1;
     
-    if (nextMonthNum > 12) {
-      nextMonthNum = 1;
-      nextYear += 1;
-    }
+//     if (nextMonthNum > 12) {
+//       nextMonthNum = 1;
+//       nextYear += 1;
+//     }
     
-    const nextMonth = `${nextYear}-${String(nextMonthNum).padStart(2, '0')}`;
-    console.log('🔄 [ROLLOVER] Mois suivant calculé:', nextMonth);
+//     const nextMonth = `${nextYear}-${String(nextMonthNum).padStart(2, '0')}`;
+//     console.log('🔄 [ROLLOVER] Mois suivant calculé:', nextMonth);
     
     // ✅ Si le mois existe déjà (planifié), ajouter le rollover
-    if (monthlyBudgets[nextMonth]) {
-      console.log('📋 Le mois', nextMonth, 'existe déjà (planifié), ajout du rollover...');
+    // if (monthlyBudgets[nextMonth]) {
+    //   console.log('📋 Le mois', nextMonth, 'existe déjà (planifié), ajout du rollover...');
       
-      const existingBudget = monthlyBudgets[nextMonth];
-      const monthTransactions = transactions[nextMonth] || [];
+    //   const existingBudget = monthlyBudgets[nextMonth];
+    //   const monthTransactions = transactions[nextMonth] || [];
       
-      const updatedEnvelopesWithRollover = currentBudget.envelopes.map((env) => {
-        const existingEnv = existingBudget.envelopes.find(e => e.id === env.id);
+    //   const updatedEnvelopesWithRollover = currentBudget.envelopes.map((env) => {
+    //     const existingEnv = existingBudget.envelopes.find(e => e.id === env.id);
         
-        if (!existingEnv) {
-          // L'enveloppe n'existe pas dans le mois planifié
+    //     if (!existingEnv) {
+    //       // L'enveloppe n'existe pas dans le mois planifié
+    //       return {
+    //         ...env,
+    //         id: env.id,
+    //         allocatedAmount: env.rolloverEnabled 
+    //           ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //           : env.allocatedAmount,
+    //         spentAmount: 0,
+    //         remainingAmount: env.rolloverEnabled 
+    //           ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //           : env.allocatedAmount,
+    //         rolloverEnabled: env.rolloverEnabled,
+    //       };
+    //     }
+        
+    //     // ✅ Ajouter le rollover au montant planifié
+    //     const rolloverAmount = env.rolloverEnabled ? Math.max(0, env.remainingAmount) : 0;
+    //     const newAllocated = existingEnv.allocatedAmount + rolloverAmount;
+        
+    //     // Recalculer avec les transactions
+    //     const envTransactions = monthTransactions.filter(txn => txn.envelopeId === env.id);
+    //     const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
+        
+    //     console.log(`💰 ${env.name}: Planifié ${existingEnv.allocatedAmount}€ + Rollover ${rolloverAmount}€ = ${newAllocated}€`);
+        
+    //     return {
+    //       ...existingEnv,
+    //       allocatedAmount: newAllocated,
+    //       spentAmount,
+    //       remainingAmount: newAllocated - spentAmount,
+    //       rolloverEnabled: env.rolloverEnabled,
+    //     };
+    //   });
+      
+    //   const nextBudget = {
+    //     ...existingBudget,
+    //     totalBudget: updatedEnvelopesWithRollover.reduce((sum, env) => sum + env.allocatedAmount, 0),
+    //     envelopes: updatedEnvelopesWithRollover,
+    //   };
+      
+    //   console.log('🔄 [ROLLOVER] Budget total:', nextBudget.totalBudget);
+      
+    //   set({
+    //     currentMonth: nextMonth,
+    //     monthlyBudgets: {
+    //       ...monthlyBudgets,
+    //       [nextMonth]: nextBudget,
+    //     },
+    //   });
+    // } else {
+    //   // ✅ Mois n'existe pas, créer avec rollover normal
+    //   const nextEnvelopes = currentBudget.envelopes.map((env) => ({
+    //     ...env,
+    //     id: env.id,
+    //     allocatedAmount: env.rolloverEnabled 
+    //       ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //       : env.allocatedAmount,
+    //     spentAmount: 0,
+    //     remainingAmount: env.rolloverEnabled 
+    //       ? env.allocatedAmount + Math.max(0, env.remainingAmount)
+    //       : env.allocatedAmount,
+    //     rolloverEnabled: env.rolloverEnabled,
+    //   }));
+      
+    //   console.log('🔄 [ROLLOVER] Création nouveau mois');
+      
+    //   const nextBudget = {
+    //     id: nextMonth,
+    //     month: nextMonth,
+    //     totalBudget: nextEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
+    //     envelopes: nextEnvelopes,
+    //     createdAt: new Date().toISOString(),
+    //   };
+      
+    //   set({
+    //     currentMonth: nextMonth,
+    //     monthlyBudgets: {
+    //       ...monthlyBudgets,
+    //       [nextMonth]: nextBudget,
+    //     },
+    //   });
+    // }
+
+    // ✅ Si le mois existe déjà (planifié), ajouter le rollover
+    // if (updatedBudgets[nextMonth]) {
+    //   console.log('📋 Le mois', nextMonth, 'existe déjà (planifié), ajout du rollover...');
+      
+    //   const existingBudget = updatedBudgets[nextMonth];
+    //   const monthTransactions = transactions[nextMonth] || [];
+      
+    //   // 🔄 REMPLACEMENT ICI
+    //   const updatedEnvelopesWithRollover = currentBudget.envelopes.map((env) => {
+    //     const existingEnv = existingBudget.envelopes.find(e => e.id === env.id);
+    //     const mode = env.rolloverMode || (env.rolloverEnabled ? 'both' : 'none');
+    //     const addedAmount = get().calculateRolloverAmount(env, mode);
+
+    //     if (!existingEnv) {
+    //       return {
+    //         ...env,
+    //         id: env.id,
+    //         allocatedAmount: addedAmount,
+    //         spentAmount: 0,
+    //         remainingAmount: addedAmount,
+    //         rolloverMode: mode,
+    //       };
+    //     }
+        
+    //     const newAllocated = existingEnv.allocatedAmount + addedAmount;
+    //     const envTransactions = monthTransactions.filter(txn => txn.envelopeId === env.id);
+    //     const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
+        
+    //     return {
+    //       ...existingEnv,
+    //       allocatedAmount: newAllocated,
+    //       spentAmount,
+    //       remainingAmount: newAllocated - spentAmount,
+    //       rolloverMode: mode,
+    //     };
+    //   });
+      
+    //   updatedBudgets[nextMonth] = {
+    //     ...existingBudget,
+    //     totalBudget: updatedEnvelopesWithRollover.reduce((sum, env) => sum + env.allocatedAmount, 0),
+    //     envelopes: updatedEnvelopesWithRollover,
+    //   };
+    // } else {
+    //   // 🔄 REMPLACEMENT ICI
+    //   const nextEnvelopes = currentBudget.envelopes.map((env) => {
+    //     const mode = env.rolloverMode || (env.rolloverEnabled ? 'both' : 'none');
+    //     const addedAmount = get().calculateRolloverAmount(env, mode);
+    //     return {
+    //       ...env,
+    //       id: env.id,
+    //       allocatedAmount: addedAmount,
+    //       spentAmount: 0,
+    //       remainingAmount: addedAmount,
+    //       rolloverMode: mode,
+    //     };
+    //   });
+      
+    //   updatedBudgets[nextMonth] = {
+    //     id: nextMonth,
+    //     month: nextMonth,
+    //     totalBudget: nextEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
+    //     envelopes: nextEnvelopes,
+    //     createdAt: new Date().toISOString(),
+    //   };
+    // }
+    
+    // ✅ Clôturer le mois après rollover réussi
+//     await get().closeMonth(currentMonth);
+    
+//     await get().saveBudgets();
+//     await get().saveCurrentMonth();
+    
+//     console.log('✅ Rollover terminé et mois clôturé:', currentMonth);
+//     return { success: true };
+//   } catch (error) {
+//     console.error('❌ Erreur rollover:', error);
+//     return { success: false, error: error.message };
+//   }
+// },
+rolloverToNextMonth: async () => {
+    try {
+      const { currentMonth, monthlyBudgets, transactions, closedMonths } = get();
+      
+      if (closedMonths && closedMonths.includes(currentMonth)) {
+        console.log('⚠️ Mois déjà clôturé, rollover ignoré');
+        return { success: false, message: 'Ce mois est déjà clôturé' };
+      }
+      
+      const currentBudget = monthlyBudgets[currentMonth];
+      if (!currentBudget) {
+        return { success: false, message: "Aucun budget pour le mois actuel" };
+      }
+
+      const [year, month] = currentMonth.split('-').map(Number);
+      let nextYear = year;
+      let nextMonthNum = month + 1;
+      if (nextMonthNum > 12) {
+        nextMonthNum = 1;
+        nextYear += 1;
+      }
+      const nextMonth = `${nextYear}-${String(nextMonthNum).padStart(2, '0')}`;
+      
+      const updatedBudgets = { ...monthlyBudgets };
+      
+      if (updatedBudgets[nextMonth]) {
+        const existingBudget = updatedBudgets[nextMonth];
+        const monthTransactions = transactions[nextMonth] || [];
+        
+        const updatedEnvelopesWithRollover = currentBudget.envelopes.map((env) => {
+          const existingEnv = existingBudget.envelopes.find(e => e.id === env.id);
+          const mode = env.rolloverMode || (env.rolloverEnabled ? 'both' : 'none');
+          
+          // Nouveau calcul propre
+          const nextAllocatedAmount = get().calculateRolloverAmount(env.allocatedAmount, env.remainingAmount, mode);
+          
+          const envTransactions = monthTransactions.filter(txn => txn.envelopeId === env.id);
+          const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
+          
+          return {
+            ...(existingEnv || env),
+            allocatedAmount: Math.max(0, nextAllocatedAmount),
+            spentAmount,
+            remainingAmount: Math.max(0, nextAllocatedAmount) - spentAmount,
+            rolloverMode: mode,
+          };
+        });
+        
+        updatedBudgets[nextMonth] = {
+          ...existingBudget,
+          totalBudget: updatedEnvelopesWithRollover.reduce((sum, env) => sum + env.allocatedAmount, 0),
+          envelopes: updatedEnvelopesWithRollover,
+        };
+      } else {
+        const nextEnvelopes = currentBudget.envelopes.map((env) => {
+          const mode = env.rolloverMode || (env.rolloverEnabled ? 'both' : 'none');
+          const nextAllocatedAmount = get().calculateRolloverAmount(env.allocatedAmount, env.remainingAmount, mode);
+
           return {
             ...env,
             id: env.id,
-            allocatedAmount: env.rolloverEnabled 
-              ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-              : env.allocatedAmount,
+            allocatedAmount: Math.max(0, nextAllocatedAmount),
             spentAmount: 0,
-            remainingAmount: env.rolloverEnabled 
-              ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-              : env.allocatedAmount,
-            rolloverEnabled: env.rolloverEnabled,
+            remainingAmount: Math.max(0, nextAllocatedAmount),
+            rolloverMode: mode,
           };
-        }
+        });
         
-        // ✅ Ajouter le rollover au montant planifié
-        const rolloverAmount = env.rolloverEnabled ? Math.max(0, env.remainingAmount) : 0;
-        const newAllocated = existingEnv.allocatedAmount + rolloverAmount;
-        
-        // Recalculer avec les transactions
-        const envTransactions = monthTransactions.filter(txn => txn.envelopeId === env.id);
-        const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
-        
-        console.log(`💰 ${env.name}: Planifié ${existingEnv.allocatedAmount}€ + Rollover ${rolloverAmount}€ = ${newAllocated}€`);
-        
-        return {
-          ...existingEnv,
-          allocatedAmount: newAllocated,
-          spentAmount,
-          remainingAmount: newAllocated - spentAmount,
-          rolloverEnabled: env.rolloverEnabled,
+        updatedBudgets[nextMonth] = {
+          id: nextMonth,
+          month: nextMonth,
+          totalBudget: nextEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
+          envelopes: nextEnvelopes,
+          createdAt: new Date().toISOString(),
         };
-      });
-      
-      const nextBudget = {
-        ...existingBudget,
-        totalBudget: updatedEnvelopesWithRollover.reduce((sum, env) => sum + env.allocatedAmount, 0),
-        envelopes: updatedEnvelopesWithRollover,
-      };
-      
-      console.log('🔄 [ROLLOVER] Budget total:', nextBudget.totalBudget);
+      }
       
       set({
         currentMonth: nextMonth,
-        monthlyBudgets: {
-          ...monthlyBudgets,
-          [nextMonth]: nextBudget,
-        },
+        monthlyBudgets: updatedBudgets,
       });
-    } else {
-      // ✅ Mois n'existe pas, créer avec rollover normal
-      const nextEnvelopes = currentBudget.envelopes.map((env) => ({
-        ...env,
-        id: env.id,
-        allocatedAmount: env.rolloverEnabled 
-          ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-          : env.allocatedAmount,
-        spentAmount: 0,
-        remainingAmount: env.rolloverEnabled 
-          ? env.allocatedAmount + Math.max(0, env.remainingAmount)
-          : env.allocatedAmount,
-        rolloverEnabled: env.rolloverEnabled,
-      }));
       
-      console.log('🔄 [ROLLOVER] Création nouveau mois');
+      if (get().closeMonth) {
+        await get().closeMonth(currentMonth);
+      }
       
-      const nextBudget = {
-        id: nextMonth,
-        month: nextMonth,
-        totalBudget: nextEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
-        envelopes: nextEnvelopes,
-        createdAt: new Date().toISOString(),
-      };
+      await get().saveBudgets();
+      await get().saveCurrentMonth();
       
-      set({
-        currentMonth: nextMonth,
-        monthlyBudgets: {
-          ...monthlyBudgets,
-          [nextMonth]: nextBudget,
-        },
-      });
+      return { success: true };
+    } catch (error) {
+      console.error('❌ Erreur rollover manuel:', error);
+      return { success: false, error: error.message };
     }
-    
-    // ✅ Clôturer le mois après rollover réussi
-    await get().closeMonth(currentMonth);
-    
-    await get().saveBudgets();
-    await get().saveCurrentMonth();
-    
-    console.log('✅ Rollover terminé et mois clôturé:', currentMonth);
-    return { success: true };
-  } catch (error) {
-    console.error('❌ Erreur rollover:', error);
-    return { success: false, error: error.message };
-  }
-},
+  },
 
   // ===== RESET =====
 
@@ -1080,6 +1336,7 @@ export const useBudgetStore = create((set, get) => ({
     transactions: {},
     currentMonth: new Date().toISOString().slice(0, 7),
     closedMonths: [],
+    budgetHistory: [],
     // ✅ NE PAS toucher isPremium ici
   });
   await get().initializeMonth();
@@ -1114,6 +1371,32 @@ export const useBudgetStore = create((set, get) => ({
   } catch (error) {
     console.error('❌ Erreur chargement mois clôturés:', error);
   }
+},
+
+loadBudgetHistory: async () => {
+  try {
+    const saved = await AsyncStorage.getItem(STORAGE_KEYS.BUDGET_HISTORY);
+    if (saved) set({ budgetHistory: JSON.parse(saved) });
+  } catch (error) {
+    console.error('❌ Erreur chargement historique budget:', error);
+  }
+},
+
+saveBudgetHistory: async () => {
+  try {
+    const { budgetHistory } = get();
+    await AsyncStorage.setItem(STORAGE_KEYS.BUDGET_HISTORY, JSON.stringify(budgetHistory));
+  } catch (error) {
+    console.error('❌ Erreur sauvegarde historique budget:', error);
+  }
+},
+
+addBudgetHistoryEntry: async (entry) => {
+  const { budgetHistory } = get();
+  const newEntry = { id: `hist-${Date.now()}`, date: new Date().toISOString(), ...entry };
+  const updated = [newEntry, ...budgetHistory].slice(0, 100);
+  set({ budgetHistory: updated });
+  await get().saveBudgetHistory();
 },
 
 saveClosedMonths: async () => {
@@ -1238,6 +1521,27 @@ updateEnvelopesAllocation: async (allocationsMap) => {
 
     // 4. Persister les données dans AsyncStorage
     await get().saveBudgets();
+
+    // 5. Historique : une entrée par enveloppe modifiée
+    const historyEntries = currentBudget.envelopes
+      .filter(env => {
+        const allocation = allocationsMap[env.id];
+        if (!allocation || !allocation.amount) return false;
+        const inputAmount = parseFloat(allocation.amount.replace(',', '.')) || 0;
+        const newAmount = allocation.mode === 'add' ? (env.allocatedAmount || 0) + inputAmount : inputAmount;
+        return newAmount !== (env.allocatedAmount || 0);
+      })
+      .map(env => {
+        const allocation = allocationsMap[env.id];
+        const inputAmount = parseFloat(allocation.amount.replace(',', '.')) || 0;
+        const newAmount = allocation.mode === 'add' ? (env.allocatedAmount || 0) + inputAmount : inputAmount;
+        return { type: 'allocation_update', month: currentMonth, envelopeId: env.id, envelopeName: env.name, envelopeIcon: env.icon, envelopeColor: env.color, oldAmount: env.allocatedAmount || 0, newAmount };
+      });
+
+    for (const entry of historyEntries) {
+      await get().addBudgetHistoryEntry(entry);
+    }
+
     return { success: true };
 
   } catch (error) {
@@ -1245,8 +1549,93 @@ updateEnvelopesAllocation: async (allocationsMap) => {
     return { success: false, message: 'Erreur lors de la sauvegarde' };
   }
 
-  
-}, 
+
+},
+  applyManualRollover: async (targetMonth) => {
+    try {
+      const { monthlyBudgets, transactions } = get();
+
+      const [year, month] = targetMonth.split('-').map(Number);
+      let prevYear = year;
+      let prevMonthNum = month - 1;
+      if (prevMonthNum < 1) { prevMonthNum = 12; prevYear -= 1; }
+      const sourceMonth = `${prevYear}-${String(prevMonthNum).padStart(2, '0')}`;
+
+      const sourceBudget = monthlyBudgets[sourceMonth];
+      let targetBudget = monthlyBudgets[targetMonth];
+
+      if (!sourceBudget) return { success: false, message: 'Aucun mois précédent trouvé' };
+
+      // Si le mois cible n'existe pas encore, le créer à partir des enveloppes sources avec 0
+      if (!targetBudget) {
+        targetBudget = {
+          id: targetMonth,
+          month: targetMonth,
+          totalBudget: 0,
+          envelopes: sourceBudget.envelopes.map(env => ({
+            ...env,
+            allocatedAmount: 0,
+            spentAmount: 0,
+            remainingAmount: 0,
+          })),
+          createdAt: new Date().toISOString(),
+        };
+      }
+
+      const targetTransactions = transactions[targetMonth] || [];
+
+      const updatedEnvelopes = targetBudget.envelopes.map((targetEnv) => {
+        const sourceEnv = sourceBudget.envelopes.find(e => e.id === targetEnv.id);
+        if (!sourceEnv) return targetEnv;
+
+        const mode = sourceEnv.rolloverMode || (sourceEnv.rolloverEnabled ? 'both' : 'none');
+        if (mode === 'none') return { ...targetEnv, rolloverMode: 'none' };
+
+        const desiredRollover = get().calculateRolloverAmount(
+          sourceEnv.allocatedAmount,
+          sourceEnv.remainingAmount,
+          mode
+        );
+
+        const previouslyApplied = (targetEnv.rolloverSource?.[sourceMonth]) ?? 0;
+        const delta = desiredRollover - previouslyApplied;
+
+        const newAllocated = Math.max(0, targetEnv.allocatedAmount + delta);
+
+        const envTransactions = targetTransactions.filter(txn => txn.envelopeId === targetEnv.id);
+        const spentAmount = envTransactions.reduce((sum, txn) => sum + txn.amount, 0);
+
+        return {
+          ...targetEnv,
+          allocatedAmount: newAllocated,
+          spentAmount,
+          remainingAmount: newAllocated - spentAmount,
+          rolloverMode: mode,
+          rolloverSource: {
+            ...(targetEnv.rolloverSource || {}),
+            [sourceMonth]: desiredRollover,
+          },
+        };
+      });
+
+      const updatedBudget = {
+        ...targetBudget,
+        totalBudget: updatedEnvelopes.reduce((sum, env) => sum + env.allocatedAmount, 0),
+        envelopes: updatedEnvelopes,
+      };
+
+      set({ monthlyBudgets: { ...monthlyBudgets, [targetMonth]: updatedBudget } });
+      await get().saveBudgets();
+
+      console.log(`✅ Report manuel appliqué de ${sourceMonth} vers ${targetMonth}`);
+      return { success: true, sourceMonth };
+
+    } catch (error) {
+      console.error('❌ Erreur report manuel:', error);
+      return { success: false, error: error.message };
+    }
+  },
+
   toggleHideEnvelope: (month, envelopeId) => {
   set((state) => {
     const currentMonthBudget = state.monthlyBudgets[month];
@@ -1288,5 +1677,16 @@ toggleTransactionCheck: (month, transactionId) => {
       },
     };
   });
+},
+// À insérer dans votre "export const useBudgetStore = create((set, get) => ({"
+
+getEnvelopesForMonth: (monthKey) => {
+  const { monthlyBudgets, isPremium } = get();
+  const budget = monthlyBudgets[monthKey];
+  
+  if (!budget || !budget.envelopes) return [];
+  
+  // Si l'utilisateur est Premium, on donne tout. Sinon, on limite STRICTEMENT à 3.
+  return isPremium ? budget.envelopes : budget.envelopes.slice(0, 3);
 },
 }));

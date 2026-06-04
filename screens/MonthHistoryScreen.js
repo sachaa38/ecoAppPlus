@@ -1,3 +1,84 @@
+// import { Ionicons } from '@expo/vector-icons';
+// import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+// import { useBudgetStore } from '../store/budgetStore';
+// import { useCurrencyFormatter } from '../utils/currency';
+
+// export default function MonthHistoryScreen() {
+//   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
+//   const isPremium = useBudgetStore(state => state.isPremium);
+//   const formatCurrency = useCurrencyFormatter()
+
+//   const months = Object.keys(monthlyBudgets).sort().reverse();
+//   const availableMonths = isPremium ? months : months.slice(0, 3);
+
+
+//   const formatMonth = (monthStr) => {
+//     const date = new Date(monthStr + '-01');
+//     return date.toLocaleDateString('fr-FR', { 
+//       year: 'numeric', 
+//       month: 'long' 
+//     });
+//   };
+
+//   return (
+//     <View style={styles.container}>
+//       <ScrollView>
+//         <View style={styles.header}>
+//           <Text style={styles.headerTitle}>Historique mensuel</Text>
+//           {!isPremium && (
+//             <Text style={styles.headerSubtitle}>
+//               Limité aux 3 derniers mois
+//             </Text>
+//           )}
+//         </View>
+
+//         {availableMonths.map((month) => {
+//           const budget = monthlyBudgets[month];
+//           const totalAllocated = budget.envelopes.reduce(
+//             (sum, env) => sum + env.allocatedAmount, 0
+//           );
+//           const totalSpent = budget.envelopes.reduce(
+//             (sum, env) => sum + env.spentAmount, 0
+//           );
+
+//           return (
+//             <TouchableOpacity key={month} style={styles.monthCard}>
+//               <View style={styles.monthHeader}>
+//                 <Text style={styles.monthTitle}>{formatMonth(month)}</Text>
+//                 <Ionicons name="chevron-forward" size={20} color="#BDBDBD" />
+//               </View>
+              
+//               <View style={styles.monthStats}>
+//                 <View style={styles.monthStat}>
+//                   <Text style={styles.monthStatLabel}>Alloué</Text>
+//                   <Text style={styles.monthStatValue}>
+//                     {formatCurrency(totalAllocated)}
+//                   </Text>
+//                 </View>
+//                 <View style={styles.monthStat}>
+//                   <Text style={styles.monthStatLabel}>Dépensé</Text>
+//                   <Text style={[styles.monthStatValue, styles.spentValue]}>
+//                     {formatCurrency(totalSpent)}
+//                   </Text>
+//                 </View>
+//               </View>
+//             </TouchableOpacity>
+//           );
+//         })}
+
+//         {!isPremium && months.length > 3 && (
+//           <View style={styles.premiumPrompt}>
+//             <Ionicons name="lock-closed" size={32} color="#6200EE" />
+//             <Text style={styles.premiumPromptText}>
+//               Passez à Premium pour accéder à tout l'historique
+//             </Text>
+//           </View>
+//         )}
+//       </ScrollView>
+//     </View>
+//   );
+// }
+
 import { Ionicons } from '@expo/vector-icons';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useBudgetStore } from '../store/budgetStore';
@@ -6,17 +87,11 @@ import { useCurrencyFormatter } from '../utils/currency';
 export default function MonthHistoryScreen() {
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const isPremium = useBudgetStore(state => state.isPremium);
-  const formatCurrency = useCurrencyFormatter()
+  const getEnvelopesForMonth = useBudgetStore(state => state.getEnvelopesForMonth); // 👈 On récupère la fonction du store
+  const formatCurrency = useCurrencyFormatter();
 
   const months = Object.keys(monthlyBudgets).sort().reverse();
   const availableMonths = isPremium ? months : months.slice(0, 3);
-
-  // const formatCurrency = (amount) => {
-  //   return new Intl.NumberFormat('fr-FR', {
-  //     style: 'currency',
-  //     currency: 'EUR',
-  //   }).format(amount);
-  // };
 
   const formatMonth = (monthStr) => {
     const date = new Date(monthStr + '-01');
@@ -39,12 +114,14 @@ export default function MonthHistoryScreen() {
         </View>
 
         {availableMonths.map((month) => {
-          const budget = monthlyBudgets[month];
-          const totalAllocated = budget.envelopes.reduce(
-            (sum, env) => sum + env.allocatedAmount, 0
+          // 👈 Le store s'occupe de nous renvoyer les BONNES enveloppes (bridées ou non)
+          const safeEnvelopes = getEnvelopesForMonth(month);
+
+          const totalAllocated = safeEnvelopes.reduce(
+            (sum, env) => sum + (env.allocatedAmount || 0), 0
           );
-          const totalSpent = budget.envelopes.reduce(
-            (sum, env) => sum + env.spentAmount, 0
+          const totalSpent = safeEnvelopes.reduce(
+            (sum, env) => sum + (env.spentAmount || 0), 0
           );
 
           return (
@@ -56,7 +133,7 @@ export default function MonthHistoryScreen() {
               
               <View style={styles.monthStats}>
                 <View style={styles.monthStat}>
-                  <Text style={styles.monthStatLabel}>Alloué</Text>
+                  <Text style={styles.monthStatLabel}>Budget</Text>
                   <Text style={styles.monthStatValue}>
                     {formatCurrency(totalAllocated)}
                   </Text>

@@ -18,6 +18,7 @@ import AddExpenseScreen from '../screens/AddExpenseScreen';
 import AdvancedStatsScreen from '../screens/AdvancedStatsScreen';
 import AllocateBudgetScreen from '../screens/AllocateBudgetScreen';
 import BudgetAllocationScreen from '../screens/BudgetAllocationScreen';
+import BudgetHistoryScreen from '../screens/BudgetHistoryScreen';
 import CurrencyScreen from '../screens/CurrencyScreen';
 import EditEnvelopeScreen from '../screens/EditEnvelopeScreen';
 import EditExpenseScreen from '../screens/EditExpenseScreen';
@@ -289,11 +290,16 @@ export default function AppNavigator() {
         presentation: 'modal',
       }}
     />
-    <Stack.Screen 
-  name="BudgetAllocation" 
-  component={BudgetAllocationScreen} 
-  options={{ title: 'Allouer le budget' }} 
+    <Stack.Screen
+  name="BudgetAllocation"
+  component={BudgetAllocationScreen}
+  options={{ title: 'Allouer le budget' }}
 />
+    <Stack.Screen
+      name="BudgetHistory"
+      component={BudgetHistoryScreen}
+      options={{ title: 'Historique des budgets' }}
+    />
     </Stack.Navigator>
   );
 }

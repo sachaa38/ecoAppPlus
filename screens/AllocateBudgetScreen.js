@@ -21,39 +21,32 @@ export default function AllocateBudgetScreen({ navigation }) {
   
   const currentMonth = useBudgetStore(state => state.currentMonth);
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
-  // const allocateToEnvelope = useBudgetStore(state => state.allocateToEnvelope);
   const updateEnvelopesAllocation = useBudgetStore(state => state.updateEnvelopesAllocation);
+  const premium = useBudgetStore(state => state.isPremium); // ✅ AJOUT : Statut premium
   
   const currentBudget = monthlyBudgets[currentMonth];
   const envelopes = currentBudget?.envelopes || [];
 
-  const formatCurrency = useCurrencyFormatter()
+  // ✅ Restriction Premium : Seules les 3 premières enveloppes sont modifiables si non-premium
+  const envelopesToRender = premium ? envelopes : envelopes.slice(0, 3);
 
+  const formatCurrency = useCurrencyFormatter();
   const [allocations, setAllocations] = useState({});
   const insets = useSafeAreaInsets();
 
-  // useEffect(() => {
-  //   // Initialiser avec les allocations actuelles
-  //   const initial = {};
-  //   envelopes.forEach(env => {
-  //     initial[env.id] = env.allocatedAmount === 0 ? '' : env.allocatedAmount.toString();
-  //   });
-  //   setAllocations(initial);
-  // }, []);
-
   useEffect(() => {
-  // Initialiser avec les allocations actuelles
-  const initial = {};
-  envelopes.forEach(env => {
-    initial[env.id] = {
-      amount: env.allocatedAmount === 0 ? '' : env.allocatedAmount.toString(),
-      mode: 'set',
-    };
-  });
-  setAllocations(initial);
-}, []);
+    // Initialiser avec les allocations actuelles
+    const initial = {};
+    envelopes.forEach(env => {
+      initial[env.id] = {
+        amount: env.allocatedAmount === 0 ? '' : env.allocatedAmount.toString(),
+        mode: 'set',
+      };
+    });
+    setAllocations(initial);
+  }, [envelopes]);
 
- const handleAllocationChange = (envelopeId, value) => {
+  const handleAllocationChange = (envelopeId, value) => {
     if (value === '') {
       setAllocations(prev => ({
         ...prev,
@@ -74,45 +67,28 @@ export default function AllocateBudgetScreen({ navigation }) {
     setAllocations(prev => ({
       ...prev,
       [envelopeId]: { 
-        // Si on passe en mode 'add', on met le montant à vide, sinon on garde l'ancien
         amount: mode === 'add' ? '' : prev[envelopeId]?.amount, 
         mode: mode 
       }
     }));
   };
 
-  // const getTotalAllocated = () => {
-  //   return Object.values(allocations).reduce((sum, value) => {
-  //     if (value === '' || value === null || value === undefined) return sum;
-  //     const num = parseFloat(value);
-  //     return sum + (isNaN(num) ? 0 : num);
-  //   }, 0);
-  // };
-
   const getTotalAllocated = () => {
-  return Object.values(allocations).reduce((sum, item) => {
-    if (!item || !item.amount) return sum;
-    const num = parseFloat(item.amount);
-    return sum + (isNaN(num) ? 0 : num);
-  }, 0);
-};
-
-  // const handleSave = async () => {
-  //   for (const [envelopeId, value] of Object.entries(allocations)) {
-  //     const amount = value === '' ? 0 : parseFloat(value) || 0;
-  //     await allocateToEnvelope(envelopeId, amount);
-  //   }
-  //   navigation.goBack();
-  // };
+    return Object.values(allocations).reduce((sum, item) => {
+      if (!item || !item.amount) return sum;
+      const num = parseFloat(item.amount);
+      return sum + (isNaN(num) ? 0 : num);
+    }, 0);
+  };
 
   const handleSave = async () => {
-  const result = await updateEnvelopesAllocation(allocations);
-  if (result?.success) {
-    navigation.goBack();
-  } else {
-    Alert.alert("Erreur", "Une erreur est survenue lors de la sauvegarde.");
-  }
-};
+    const result = await updateEnvelopesAllocation(allocations);
+    if (result?.success) {
+      navigation.goBack();
+    } else {
+      Alert.alert("Erreur", "Une erreur est survenue lors de la sauvegarde.");
+    }
+  };
 
   const handleQuickFill = () => {
     Alert.alert(
@@ -137,42 +113,41 @@ export default function AllocateBudgetScreen({ navigation }) {
 
   const quickFillEqually = () => {
     const total = getTotalAllocated();
-    const perEnvelope = (total / envelopes.length).toFixed(2);
+    // ✅ Utilisation de envelopesToRender pour ne pas distribuer l'argent sur les enveloppes cachées
+    const perEnvelope = (total / envelopesToRender.length).toFixed(2);
     
-    const newAllocations = {};
-    envelopes.forEach(env => {
-      newAllocations[env.id] = perEnvelope;
+    const newAllocations = { ...allocations };
+    envelopesToRender.forEach(env => {
+      newAllocations[env.id] = {
+        amount: perEnvelope,
+        mode: 'set'
+      };
     });
     setAllocations(newAllocations);
   };
 
   const quickFillProportional = () => {
-    const currentTotal = envelopes.reduce((sum, env) => sum + env.allocatedAmount, 0);
+    // ✅ Utilisation de envelopesToRender ici aussi
+    const currentTotal = envelopesToRender.reduce((sum, env) => sum + env.allocatedAmount, 0);
     if (currentTotal === 0) {
       quickFillEqually();
       return;
     }
 
     const newTotal = getTotalAllocated();
-    const newAllocations = {};
+    const newAllocations = { ...allocations };
     
-    envelopes.forEach(env => {
+    envelopesToRender.forEach(env => {
       const proportion = env.allocatedAmount / currentTotal;
-      newAllocations[env.id] = (newTotal * proportion).toFixed(2);
+      newAllocations[env.id] = {
+        amount: (newTotal * proportion).toFixed(2),
+        mode: 'set'
+      };
     });
     setAllocations(newAllocations);
   };
 
-  // const formatCurrency = (amount) => {
-  //   return new Intl.NumberFormat('fr-FR', {
-  //     style: 'currency',
-  //     currency: 'EUR',
-  //   }).format(amount);
-  // };
-
   const totalAllocated = getTotalAllocated();
-
-  
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -180,21 +155,12 @@ export default function AllocateBudgetScreen({ navigation }) {
         {/* Résumé */}
         <View style={[styles.summaryCard, { backgroundColor: theme.backgroundHeader }]}>
           <Text style={[styles.summaryLabel, { color: theme.primaryLight }]}>
-            Budget total à répartir
+            Budget total
           </Text>
           <Text style={[styles.summaryAmount, { color: theme.textInverse }]}>
             {formatCurrency(totalAllocated)}
           </Text>
           
-          <TouchableOpacity
-            style={[styles.quickFillButton, { backgroundColor: theme.backgroundCard }]}
-            onPress={handleQuickFill}
-          >
-            <Ionicons name="flash" size={20} color={theme.primary} />
-            <Text style={[styles.quickFillText, { color: theme.primary }]}>
-              Répartition automatique
-            </Text>
-          </TouchableOpacity>
         </View>
 
         {/* Liste des enveloppes */}
@@ -203,165 +169,100 @@ export default function AllocateBudgetScreen({ navigation }) {
             Définir par enveloppe
           </Text>
           
-          {/* {envelopes.map((envelope) => {
-            const allocation = allocations[envelope.id];
-            const numAllocation = allocation === '' || allocation === null || allocation === undefined 
-              ? 0 
-              : parseFloat(allocation) || 0; */}
+          {/* ✅ MODIFICATION PREMIUM : Remplacement de envelopes.map par envelopesToRender.map */}
+          {envelopesToRender.map((envelope) => {
+            const currentAmount = allocations[envelope.id]?.amount || '';
+            const currentMode = allocations[envelope.id]?.mode || 'set';
 
-              {envelopes.map((envelope) => {
-  const currentAmount = allocations[envelope.id]?.amount || '';
-  const currentMode = allocations[envelope.id]?.mode || 'set';
-
-  const numAllocation = currentAmount === '' ? 0 : parseFloat(currentAmount) || 0;
+            const numAllocation = currentAmount === '' ? 0 : parseFloat(currentAmount) || 0;
             
             const percentage = totalAllocated > 0 
               ? (numAllocation / totalAllocated) * 100 
               : 0;
 
             return (
-
-            <View 
-              key={envelope.id} 
-              style={[styles.envelopeCard, { backgroundColor: theme.backgroundCard }]}
-            >
-              <View style={styles.envelopeHeader}>
-                <View style={[
-                  styles.envelopeIcon,
-                  { backgroundColor: envelope.color + '20' }
-                ]}>
-                  <Text style={styles.envelopeEmoji}>{envelope.icon}</Text>
-                </View>
-                
-                <View style={styles.envelopeInfo}>
-                  <Text style={[styles.envelopeName, { color: theme.text }]}>
-                    {envelope.name}
-                  </Text>
-                  {/* Affichage du budget actuel pour savoir d'où on part */}
-                  <Text style={[styles.envelopeCurrentBudget, { color: theme.textSecondary }]}>
-                    Actuel : {envelope.allocatedAmount || 0}€ • {percentage.toFixed(0)}% du budget
-                  </Text>
-                </View>
-              </View>
-
-              {/* NOUVEAU : Sélecteur de mode (Remplacer vs Ajouter) */}
-              <View style={styles.modeSelector}>
-                <TouchableOpacity 
-                  style={[
-                    styles.modeButton, 
-                    currentMode === 'set' && { backgroundColor: envelope.color, borderColor: envelope.color }
-                  ]}
-                  onPress={() => handleModeChange(envelope.id, 'set')}
-                >
-                  <Text style={[styles.modeText, currentMode === 'set' && styles.modeTextActive]}>
-                    Remplacer
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={[
-                    styles.modeButton, 
-                    currentMode === 'add' && { backgroundColor: envelope.color, borderColor: envelope.color }
-                  ]}
-                  onPress={() => handleModeChange(envelope.id, 'add')}
-                >
-                  <Text style={[styles.modeText, currentMode === 'add' && styles.modeTextActive]}>
-                    + Ajouter au budget
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Saisie du montant */}
-              <View style={[styles.inputContainer, { backgroundColor: theme.background }]}>
-                {/* <TextInput
-                  style={[styles.amountInput, { color: theme.text }]}
-                  placeholder={currentMode === 'add' ? "+ 0" : "Nouveau montant"}
-                  placeholderTextColor={theme.textLight}
-                  value={allocation}
-                  onChangeText={(value) => 
-                    handleAllocationChange(envelope.id, value)
-                  }
-                  keyboardType="decimal-pad"
-                /> */}
-
-                <TextInput
-  style={[styles.amountInput, { color: theme.text }]}
-  placeholder={currentMode === 'add' ? "+ 0" : "Nouveau montant"}
-  placeholderTextColor={theme.textLight}
-  
-  // Si le champ est vide, on laisse '' (affiche le placeholder). Si on tape, on ajoute le '+' devant.
-  value={currentMode === 'add' && currentAmount !== '' ? `+${currentAmount}` : currentAmount}
-  
-  onChangeText={(value) => {
-    // On nettoie le '+' pour ne stocker que le nombre
-    const cleanValue = value.replace(/\+/g, '');
-    handleAllocationChange(envelope.id, cleanValue);
-  }}
-  keyboardType="decimal-pad"
-/>
-                <Text style={[styles.euroSymbol, { color: theme.textSecondary }]}>{c}</Text>
-              </View>
-
-              {/* Barre de progression */}
-              <View style={[styles.progressBar, { backgroundColor: theme.divider }]}>
-                <View style={[
-                  styles.progressFill,
-                  { 
-                    width: `${Math.min(percentage, 100)}%`,
-                    backgroundColor: envelope.color 
-                  }
-                ]} />
-              </View>
-            </View>
-              
-              // <View 
-              //   key={envelope.id} 
-              //   style={[styles.envelopeCard, { backgroundColor: theme.backgroundCard }]}
-              // >
-              //   <View style={styles.envelopeHeader}>
-              //     <View style={[
-              //       styles.envelopeIcon,
-              //       { backgroundColor: envelope.color + '20' }
-              //     ]}>
-              //       <Text style={styles.envelopeEmoji}>{envelope.icon}</Text>
-              //     </View>
+              <View 
+                key={envelope.id} 
+                style={[styles.envelopeCard, { backgroundColor: theme.backgroundCard }]}
+              >
+                <View style={styles.envelopeHeader}>
+                  <View style={[
+                    styles.envelopeIcon,
+                    { backgroundColor: envelope.color + '20' }
+                  ]}>
+                    <Text style={styles.envelopeEmoji}>{envelope.icon}</Text>
+                  </View>
                   
-              //     <View style={styles.envelopeInfo}>
-              //       <Text style={[styles.envelopeName, { color: theme.text }]}>
-              //         {envelope.name}
-              //       </Text>
-              //       <Text style={[styles.envelopePercentage, { color: theme.textSecondary }]}>
-              //         {percentage.toFixed(0)}% du budget
-              //       </Text>
-              //     </View>
-              //   </View>
+                  <View style={styles.envelopeInfo}>
+                    <Text style={[styles.envelopeName, { color: theme.text }]}>
+                      {envelope.name}
+                    </Text>
+                    <Text style={[styles.envelopeCurrentBudget, { color: theme.textSecondary }]}>
+                      Actuel : {envelope.allocatedAmount || 0}€ • {percentage.toFixed(0)}% du budget
+                    </Text>
+                  </View>
+                </View>
 
-              //   <View style={[styles.inputContainer, { backgroundColor: theme.background }]}>
-              //     <TextInput
-              //       style={[styles.amountInput, { color: theme.text }]}
-              //       placeholder="0"
-              //       placeholderTextColor={theme.textLight}
-              //       value={allocation}
-              //       onChangeText={(value) => 
-              //         handleAllocationChange(envelope.id, value)
-              //       }
-              //       keyboardType="decimal-pad"
-              //     />
-              //     <Text style={[styles.euroSymbol, { color: theme.textSecondary }]}>{c}</Text>
-              //   </View>
+                {/* Sélecteur de mode */}
+                <View style={styles.modeSelector}>
+                  <TouchableOpacity
+                    style={[
+                      styles.modeButton,
+                      currentMode === 'set' && { backgroundColor: envelope.color, borderColor: envelope.color }
+                    ]}
+                    onPress={() => handleModeChange(envelope.id, 'set')}
+                  >
+                    <Text style={[styles.modeText, currentMode === 'set' && styles.modeTextActive]}>
+                      Remplacer
+                    </Text>
+                    <Text style={[styles.modeHint, currentMode === 'set' ? styles.modeHintActive : { color: theme.textLight }]}>
+                      Remplace le budget existant
+                    </Text>
+                  </TouchableOpacity>
 
-              //   {/* Barre de progression */}
-              //   <View style={[styles.progressBar, { backgroundColor: theme.divider }]}>
-              //     <View style={[
-              //       styles.progressFill,
-              //       { 
-              //         width: `${Math.min(percentage, 100)}%`,
-              //         backgroundColor: envelope.color 
-              //       }
-              //     ]} />
-              //   </View>
-              // </View>
-              
+                  <TouchableOpacity
+                    style={[
+                      styles.modeButton,
+                      currentMode === 'add' && { backgroundColor: envelope.color, borderColor: envelope.color }
+                    ]}
+                    onPress={() => handleModeChange(envelope.id, 'add')}
+                  >
+                    <Text style={[styles.modeText, currentMode === 'add' && styles.modeTextActive]}>
+                      + Ajouter au budget
+                    </Text>
+                    <Text style={[styles.modeHint, currentMode === 'add' ? styles.modeHintActive : { color: theme.textLight }]}>
+                      S'ajoute au budget existant
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Saisie du montant */}
+                <View style={[styles.inputContainer, { backgroundColor: theme.background }]}>
+                  <TextInput
+                    style={[styles.amountInput, { color: theme.text }]}
+                    placeholder={currentMode === 'add' ? "+ 0" : "Nouveau montant"}
+                    placeholderTextColor={theme.textLight}
+                    value={currentMode === 'add' && currentAmount !== '' ? `+${currentAmount}` : currentAmount}
+                    onChangeText={(value) => {
+                      const cleanValue = value.replace(/\+/g, '');
+                      handleAllocationChange(envelope.id, cleanValue);
+                    }}
+                    keyboardType="decimal-pad"
+                  />
+                  <Text style={[styles.euroSymbol, { color: theme.textSecondary }]}>{c}</Text>
+                </View>
+
+                {/* Barre de progression */}
+                <View style={[styles.progressBar, { backgroundColor: theme.divider }]}>
+                  <View style={[
+                    styles.progressFill,
+                    { 
+                      width: `${Math.min(percentage, 100)}%`,
+                      backgroundColor: envelope.color 
+                    }
+                  ]} />
+                </View>
+              </View>
             );
           })}
         </View>
@@ -379,7 +280,7 @@ export default function AllocateBudgetScreen({ navigation }) {
         </View>
       </ScrollView>
 
-      {/* Boutons d'action */}
+      {/* Action Buttons */}
       <View style={[styles.footer, { 
         backgroundColor: theme.backgroundCard,
         borderTopColor: theme.border,
@@ -478,9 +379,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 2,
   },
-  envelopePercentage: {
-    fontSize: 12,
-  },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -561,7 +459,7 @@ const styles = StyleSheet.create({
   modeSelector: {
     flexDirection: 'row',
     marginBottom: 10,
-    gap: 8, // Espace entre les deux boutons
+    gap: 8,
   },
   modeButton: {
     flex: 1,
@@ -569,16 +467,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E0E0E0', // Ou une couleur de ton theme.divider
+    borderColor: '#E0E0E0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666', // Ou theme.textSecondary
+    color: '#666',
   },
   modeTextActive: {
-    color: '#FFFFFF', // Texte blanc quand le mode est sélectionné
+    color: '#FFFFFF',
+  },
+  modeHint: {
+    fontSize: 10,
+    marginTop: 2,
+  },
+  modeHintActive: {
+    color: 'rgba(255,255,255,0.75)',
   },
 });

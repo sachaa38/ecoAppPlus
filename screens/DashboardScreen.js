@@ -24,69 +24,47 @@ export default function DashboardScreen() {
   const currentMonth = useBudgetStore(state => state.currentMonth);
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const initializeMonth = useBudgetStore(state => state.initializeMonth);
-  const rolloverToNextMonth = useBudgetStore(state => state.rolloverToNextMonth);
   const goToPreviousMonth = useBudgetStore(state => state.goToPreviousMonth);
   const goToNextMonth = useBudgetStore(state => state.goToNextMonth);
   const goToCurrentMonth = useBudgetStore(state => state.goToCurrentMonth);
-  const currency = useSettingsStore(state => state.currency)
-  const formatCurrency = useCurrencyFormatter()
+  const currency = useSettingsStore(state => state.currency);
+  const formatCurrency = useCurrencyFormatter();
   const sortOrder = useBudgetStore(state => state.sortOrder);
   const toggleSort = useBudgetStore(state => state.toggleSortOrder);
   const isCurrentMonthClosed = useBudgetStore(state => state.isMonthClosed(state.currentMonth));
   const toggleHideEnvelope = useBudgetStore(state => state.toggleHideEnvelope);
-  const premium = useBudgetStore(state => state.isPremium)
+  const applyManualRollover = useBudgetStore(state => state.applyManualRollover);
+  const premium = useBudgetStore(state => state.isPremium);
 
-   const [showPremiumMessage, setShowPremiumMessage] = useState(false);
-   const [hideList, setHideList] = useState(true)
+  const [showPremiumMessage, setShowPremiumMessage] = useState(false);
+  const [showHiddenList, setShowHiddenList] = useState(false);
 
+  // Mois suivant (cible du report)
+  const [cmYear, cmMonth] = currentMonth.split('-').map(Number);
+  const nextMonthNum = cmMonth === 12 ? 1 : cmMonth + 1;
+  const nextYear = cmMonth === 12 ? cmYear + 1 : cmYear;
+  const nextMonth = `${nextYear}-${String(nextMonthNum).padStart(2, '0')}`;
 
-//      const currentBudget = useBudgetStore(
-//     state => state.monthlyBudgets[state.currentMonth]
-//   );
-
-// // 2. On sécurise sortedEnvelopes pour qu'il ne vaille JAMAIS undefined
-// // (Si le budget ou les enveloppes n'existent pas encore, on renvoie un tableau vide [])
-// const safeEnvelopes = currentBudget && currentBudget.envelopes ? currentBudget.envelopes : [];
-
-// // 3. C'est ici qu'on applique le tri ET le filtre des enveloppes masquées (isHidden)
-// const visibleEnvelopes = safeEnvelopes
-//   .filter(env => env && !env.isHidden) // Élimine les enveloppes masquées et évite les objets undefined
-//   .sort((a, b) => {
-//     // Si tu as une logique de tri par ID ou par nom, garde-la ici. Exemple par ID :
-//     return (a.id || '').localeCompare(b.id || '');
-//   });
-
-
-//   const hiddenEnvelopes = safeEnvelopes
-//     .filter(env => env && env.isHidden);
-
-//   const {
-//     navigateToAddExpense,
-//     navigateToAllocateBudget,
-//     navigateToEnvelopeDetails,navigateToAddEnvelope
-//   } = useAppNavigation();
-
-// const sortedEnvelopes = getSortedEnvelopes();
-
-const currentBudget = useBudgetStore(
+  const currentBudget = useBudgetStore(
     state => state.monthlyBudgets[state.currentMonth]
   );
 
-  // 1. On sécurise les enveloppes brutes
-  const safeEnvelopes = currentBudget && currentBudget.envelopes ? currentBudget.envelopes : [];
+  // 1. On sécurise les enveloppes brutes selon le statut Premium
+  const safeEnvelopes = currentBudget && currentBudget.envelopes 
+    ? (premium ? currentBudget.envelopes : currentBudget.envelopes.slice(0, 3)) 
+    : [];
 
-  // 2. On isole les enveloppes masquées (pas besoin de les trier par le bouton)
+  // 2. On isole les enveloppes masquées
   const hiddenEnvelopes = safeEnvelopes.filter(env => env && env.isHidden);
 
   // 3. On extrait les enveloppes visibles AVANT de leur appliquer le tri dynamique
   const unorderedVisibleEnvelopes = safeEnvelopes.filter(env => env && !env.isHidden);
 
-  // 4. ✅ On applique la fonction de tri dynamique sur les enveloppes visibles uniquement
+  // 4. On applique la fonction de tri dynamique sur les enveloppes visibles uniquement
   const getSortedVisibleEnvelopes = () => {
     if (sortOrder === 'alphabetical') {
       return [...unorderedVisibleEnvelopes].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     }
-    // Ordre par défaut : enveloppes par défaut d'abord, puis personnalisées
     return [...unorderedVisibleEnvelopes].sort((a, b) => {
       if (a.isDefault && !b.isDefault) return -1;
       if (!a.isDefault && b.isDefault) return 1;
@@ -94,11 +72,8 @@ const currentBudget = useBudgetStore(
     });
   };
 
-  // 5. C'est cette variable finale triée et filtrée que ton .map() va utiliser
+  // 5. Variable finale utilisée pour le .map()
   const visibleEnvelopes = getSortedVisibleEnvelopes();
-
-  // Pour le bouton d'ajout (compte le total brut réel pour la limite Premium)
-  const sortedEnvelopes = safeEnvelopes; 
 
   const {
     navigateToAddExpense,
@@ -106,26 +81,6 @@ const currentBudget = useBudgetStore(
     navigateToEnvelopeDetails,
     navigateToAddEnvelope
   } = useAppNavigation();
-
-  
-  const envelopes = currentBudget?.envelopes || [];
-
- // ✅ Fonction de tri
-  const getSortedEnvelopes = () => {
-    if (sortOrder === 'alphabetical') {
-      return [...envelopes].sort((a, b) => a.name.localeCompare(b.name));
-    }
-    // Ordre par défaut : enveloppes par défaut d'abord, puis personnalisées
-    return [...envelopes].sort((a, b) => {
-      if (a.isDefault && !b.isDefault) return -1;
-      if (!a.isDefault && b.isDefault) return 1;
-      return 0;
-    });
-  };
-
-  
-
-
 
   if (!currentBudget) {
     return (
@@ -141,25 +96,10 @@ const currentBudget = useBudgetStore(
     );
   }
 
-  const totalAllocated = currentBudget.envelopes.reduce(
-    (sum, env) => sum + env.allocatedAmount,
-    0
-  );
-  const totalSpent = currentBudget.envelopes.reduce(
-    (sum, env) => sum + env.spentAmount,
-    0
-  );
-  const totalRemaining = currentBudget.envelopes.reduce(
-    (sum, env) => sum + env.remainingAmount,
-    0
-  );
-
-  // const formatCurrency = (amount) => {
-  //   return new Intl.NumberFormat('fr-FR', {
-  //     style: 'currency',
-  //     currency: "EUR",
-  //   }).format(amount);
-  // };
+  // Calculs basés sur safeEnvelopes pour respecter les restrictions Premium à l'écran
+  const totalAllocated = safeEnvelopes.reduce((sum, env) => sum + (env.allocatedAmount || 0), 0);
+  const totalSpent = safeEnvelopes.reduce((sum, env) => sum + (env.spentAmount || 0), 0);
+  const totalRemaining = safeEnvelopes.reduce((sum, env) => sum + (env.remainingAmount || 0), 0);
 
   const formatMonth = (monthStr) => {
     const date = new Date(monthStr + '-01');
@@ -174,97 +114,19 @@ const currentBudget = useBudgetStore(
     return Math.min((spent / allocated) * 100, 100);
   };
 
-const handleNextMonth = async () => {
-  const today = new Date().toISOString().slice(0, 7);
-  
-  if (!isCurrentMonthClosed) {
-    if (currentMonth === today) {
-      // ✅ Alerte avec explication détaillée de la clôture
-      Alert.alert(
-        "Passer au mois suivant",
-        "Voulez-vous clôturer ce mois et passer au suivant ?\n\n⚠️ Attention :\n• Le mois sera verrouillé\n• Vous ne pourrez plus ajouter de dépenses\n• Les montants restants seront reportés automatiquement\n• Cette action est irréversible",
-        [
-          {
-            text: "Annuler",
-            style: "cancel"
-          },
-          {
-            text: "Juste voir le mois suivant",
-            onPress: async () => {
-              const result = await goToNextMonth();
-              if (result && !result.success) {
-                Alert.alert("Information", result.message);
-              }
-            },
-            style: "default"
-          },
-          {
-            text: "Clôturer et reporter",
-            onPress: () => {
-              // ✅ Deuxième confirmation pour être vraiment sûr
-              Alert.alert(
-                "Confirmer la clôture",
-                "Êtes-vous certain de vouloir clôturer définitivement le mois de " + 
-                new Date(currentMonth + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) + 
-                " ?\n\nVous ne pourrez plus rien y modifier.",
-                [
-                  {
-                    text: "Non, annuler",
-                    style: "cancel"
-                  },
-                  {
-                    text: "Oui, clôturer",
-                    onPress: async () => {
-                      try {
-                        const result = await rolloverToNextMonth();
-                        if (result && result.success) {
-                          Alert.alert(
-                            "✅ Mois clôturé",
-                            "Le mois a été clôturé et les reliquats ont été reportés automatiquement."
-                          );
-                        } else if (result && !result.success) {
-                          Alert.alert("Erreur", result.message || "Impossible de clôturer le mois");
-                        }
-                      } catch (error) {
-                        console.error("Erreur lors du report :", error);
-                        Alert.alert("Erreur", "Une erreur est survenue lors du report des montants.");
-                      }
-                    },
-                    style: "destructive" // ✅ Rouge pour montrer que c'est irréversible
-                  }
-                ]
-              );
-            },
-            style: "default"
-          }
-        ]
-      );
-    } else {
-      // Navigation simple vers le mois suivant (mois passé non clôturé)
-      const result = await goToNextMonth();
-      if (result && !result.success) {
-        Alert.alert("Information", result.message);
-      }
-    }
-  } else {
-    // Mois déjà clôturé, navigation simple
+  const handleNextMonth = async () => {
     const result = await goToNextMonth();
     if (result && !result.success) {
       Alert.alert("Information", result.message);
     }
-  }
-};
+  };
 
   const displayMessage = () => {
     setShowPremiumMessage(true);
-    
-    // Masque automatiquement le message après 3 secondes
     setTimeout(() => {
       setShowPremiumMessage(false);
     }, 3000);
   };
-
-  
 
   const handlePreviousMonth = async () => {
     const result = await goToPreviousMonth();
@@ -273,16 +135,38 @@ const handleNextMonth = async () => {
     }
   };
 
+  const handleManualRollover = () => {
+    Alert.alert(
+      'Reporter le solde',
+      `Reporter le solde de ${formatMonth(currentMonth)} vers ${formatMonth(nextMonth)} ?\n\nLe montant ajouté/soustrait dépend du mode de report configuré sur chaque enveloppe.\n\nVous pouvez répéter cette action après avoir ajouté une dépense oubliée.`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Reporter',
+          onPress: async () => {
+            try {
+              const result = await applyManualRollover(nextMonth);
+              if (result.success) {
+                Alert.alert('Report effectué', `Le solde de ${formatMonth(currentMonth)} a été reporté sur ${formatMonth(nextMonth)}.`);
+              } else {
+                Alert.alert('Erreur', result.message || 'Impossible d\'effectuer le report');
+              }
+            } catch {
+              Alert.alert('Erreur', 'Une erreur est survenue lors du report.');
+            }
+          }
+        }
+      ]
+    );
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* En-tête du mois avec navigation */}
         <View style={[styles.header, { backgroundColor: theme.backgroundHeader }]}>
           <View style={styles.monthNavigation}>
-            <TouchableOpacity 
-              style={styles.navButton}
-              onPress={handlePreviousMonth}
-            >
+            <TouchableOpacity style={styles.navButton} onPress={handlePreviousMonth}>
               <Ionicons name="chevron-back" size={24} color={theme.textInverse} />
             </TouchableOpacity>
             
@@ -295,42 +179,35 @@ const handleNextMonth = async () => {
                   Aujourd'hui
                 </Text>
               </TouchableOpacity>
-          
             </View>
             
-            <TouchableOpacity 
-              style={styles.navButton}
-              onPress={handleNextMonth}
-            >
+            <TouchableOpacity style={styles.navButton} onPress={handleNextMonth}>
               <Ionicons name="chevron-forward" size={24} color={theme.textInverse} />
             </TouchableOpacity>
           </View>
-              {isCurrentMonthClosed && (
-            <View style={[styles.closedBanner, { backgroundColor: theme.warningLight || '#FFF3CD',borderLeftColor: theme.warning || '#FFC107',}]}>
+
+          {isCurrentMonthClosed && (
+            <View style={[styles.closedBanner, { backgroundColor: theme.warningLight || '#FFF3CD', borderLeftColor: theme.warning || '#FFC107' }]}>
               <Ionicons name="lock-closed" size={20} color={theme.textSecondary} />
-              <Text style={[styles.closedText, {color: theme.text,}]}>
-                Ce mois est clôturé. Les modifications ne sont plus possibles.
+              <Text style={[styles.closedText, { color: theme.text }]}>
+                Ce mois est clôturé. Les dépenses ajoutées après la clôture ne seront pas prises en compte dans le report.
               </Text>
             </View>
-)}
+          )}
         </View>
 
-        {/* Carte récapitulatif */}
+        {/* Carte récapitulative */}
         <View style={[styles.summaryCard, { backgroundColor: theme.backgroundCard }]}>
           <View style={styles.summaryRow}>
             <View style={styles.summaryItem}>
-              <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
-                Budget alloué
-              </Text>
+              <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Budget</Text>
               <Text style={[styles.summaryAmount, { color: theme.text }]}>
                 {formatCurrency(totalAllocated)}
               </Text>
             </View>
             <View style={[styles.summaryDivider, { backgroundColor: theme.divider }]} />
             <View style={styles.summaryItem}>
-              <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
-                Dépensé
-              </Text>
+              <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Dépensé</Text>
               <Text style={[styles.summaryAmount, { color: totalSpent > 0 ? theme.error : theme.success }]}>
                 {formatCurrency(totalSpent)}
               </Text>
@@ -338,13 +215,8 @@ const handleNextMonth = async () => {
           </View>
           
           <View style={[styles.remainingContainer, { borderTopColor: theme.divider }]}>
-            <Text style={[styles.remainingLabel, { color: theme.textSecondary }]}>
-              Reste à dépenser
-            </Text>
-            <Text style={[
-              styles.remainingAmount,
-              { color: totalRemaining < 0 ? theme.error : theme.success }
-            ]}>
+            <Text style={[styles.remainingLabel, { color: theme.textSecondary }]}>Solde</Text>
+            <Text style={[styles.remainingAmount, { color: totalRemaining < 0 ? theme.error : theme.success }]}>
               {formatCurrency(totalRemaining)}
             </Text>
           </View>
@@ -356,7 +228,7 @@ const handleNextMonth = async () => {
                 style={[
                   styles.progressBarFill,
                   { 
-                    width: getProgressPercentage(totalSpent, totalAllocated) < 0 ? 0 :`${getProgressPercentage(totalSpent, totalAllocated)}%`,
+                    width: getProgressPercentage(totalSpent, totalAllocated) < 0 ? 0 : `${getProgressPercentage(totalSpent, totalAllocated)}%`,
                     backgroundColor: totalSpent > totalAllocated ? theme.error : theme.success
                   }
                 ]} 
@@ -375,58 +247,58 @@ const handleNextMonth = async () => {
             onPress={() => navigateToAddExpense()}
           >
             <Ionicons name="add-circle" size={24} color={theme.textInverse} />
-            <Text style={[styles.actionButtonText, { color: theme.textInverse }]}>
-              Ajouter dépense
-            </Text>
+            <Text style={[styles.actionButtonText, { color: theme.textInverse }]}>Ajouter dépense</Text>
           </TouchableOpacity>
           
           <TouchableOpacity 
-            style={[styles.actionButton, styles.secondaryAction, { 
-              backgroundColor: theme.backgroundCard,
-              borderColor: theme.primary 
-            }]}
+            style={[styles.actionButton, styles.secondaryAction, { backgroundColor: theme.backgroundCard, borderColor: theme.primary }]}
             onPress={navigateToAllocateBudget}
           >
             <Ionicons name="wallet" size={24} color={theme.primary} />
-            <Text style={[styles.actionButtonText, { color: theme.primary }]}>
-              Définir budget
+            <Text style={[styles.actionButtonText, { color: theme.primary }]}>Définir budget</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Bouton Report manuel */}
+        <View style={styles.rolloverActionContainer}>
+          <TouchableOpacity
+            style={[styles.rolloverActionButton, { backgroundColor: theme.backgroundCard, borderColor: theme.primary + '50' }]}
+            onPress={handleManualRollover}
+          >
+            <Ionicons name="sync-outline" size={18} color={theme.primary} />
+            <Text style={[styles.rolloverActionText, { color: theme.primary }]}>
+              Reporter vers {formatMonth(nextMonth)}
             </Text>
+            <Ionicons name="chevron-forward" size={16} color={theme.primary + '80'} />
           </TouchableOpacity>
         </View>
 
         {/* Liste des enveloppes */}
-        <View style={[
-  styles.envelopesSection, 
-  { marginBottom: hiddenEnvelopes.length > 0 ? 0 : 65 } // 👈 Géré proprement ici
-]}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>
-            Mes enveloppes
-          </Text>
-              {/* ✅ Barre de tri */}
-                <View style={[styles.sortBar, { backgroundColor: theme.backgroundCard }]}>
-                  <Text style={[styles.sortLabel, { color: theme.textSecondary }]}>
-                    Tri : {sortOrder === 'default' ? 'Par défaut' : 'Alphabétique'}
-                  </Text>
-                  <TouchableOpacity
-                    style={[styles.sortButton, { backgroundColor: theme.primaryLight + '20' }]}
-                    onPress={toggleSort}
-                  >
-                    <Ionicons 
-                      name={sortOrder === 'default' ? 'apps' : 'text'} 
-                      size={18} 
-                      color={theme.primary} 
-                    />
-                    <Text style={[styles.sortButtonText, { color: theme.primary }]}>
-                      {sortOrder === 'default' ? 'Trier A-Z' : 'Ordre défaut'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+        <View style={[styles.envelopesSection, { marginBottom: hiddenEnvelopes.length > 0 ? 0 : 65 }]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Mes enveloppes</Text>
+          
+          {/* Barre de tri */}
+          <View style={[styles.sortBar, { backgroundColor: theme.backgroundCard }]}>
+            <Text style={[styles.sortLabel, { color: theme.textSecondary }]}>
+              Tri : {sortOrder === 'default' ? 'Par défaut' : 'Alphabétique'}
+            </Text>
+            <TouchableOpacity
+              style={[styles.sortButton, { backgroundColor: theme.primaryLight + '20' }]}
+              onPress={toggleSort}
+            >
+              <Ionicons 
+                name={sortOrder === 'default' ? 'apps' : 'text'} 
+                size={18} 
+                color={theme.primary} 
+              />
+              <Text style={[styles.sortButtonText, { color: theme.primary }]}>
+                {sortOrder === 'default' ? 'Trier A-Z' : 'Ordre défaut'}
+              </Text>
+            </TouchableOpacity>
+          </View>
           
           {visibleEnvelopes.map((envelope) => {
-            const percentage = getProgressPercentage(
-              envelope.spentAmount,
-              envelope.allocatedAmount
-            );
+            const percentage = getProgressPercentage(envelope.spentAmount, envelope.allocatedAmount);
             
             return (
               <TouchableOpacity
@@ -436,35 +308,24 @@ const handleNextMonth = async () => {
               >
                 <View style={styles.envelopeHeader}>
                   <View style={styles.envelopeInfo}>
-                    <View style={[
-                      styles.envelopeIcon,
-                      { backgroundColor: envelope.color + '20' }
-                    ]}>
+                    <View style={[styles.envelopeIcon, { backgroundColor: envelope.color + '20' }]}>
                       <Text style={styles.envelopeEmoji}>{envelope.icon}</Text>
                     </View>
                     <View style={styles.envelopeTitleContainer}>
-                      <Text style={[styles.envelopeName, { color: theme.text }]}>
-                        {envelope.name}
-                      </Text>
+                      <Text style={[styles.envelopeName, { color: theme.text }]}>{envelope.name}</Text>
                       <Text style={[styles.envelopeSubtitle, { color: theme.textSecondary }]}>
                         {formatCurrency(envelope.spentAmount)} / {formatCurrency(envelope.allocatedAmount)}
                       </Text>
                     </View>
                   </View>
                   <View style={styles.envelopeAmounts}>
-                    <Text style={[
-                      styles.envelopeRemaining,
-                      { color: envelope.remainingAmount < 0 ? theme.error : theme.success }
-                    ]}>
+                    <Text style={[styles.envelopeRemaining, { color: envelope.remainingAmount < 0 ? theme.error : theme.success }]}>
                       {formatCurrency(envelope.remainingAmount)}
                     </Text>
-                    <Text style={[styles.envelopeRemainingLabel, { color: theme.textSecondary }]}>
-                      restant
-                    </Text>
+                    <Text style={[styles.envelopeRemainingLabel, { color: theme.textSecondary }]}>restant</Text>
                   </View>
                 </View>
                 
-                {/* Barre de progression de l'enveloppe */}
                 <View style={[styles.envelopeProgressBar, { backgroundColor: theme.divider }]}>
                   <View 
                     style={[
@@ -480,70 +341,68 @@ const handleNextMonth = async () => {
             );
           })}
         </View>
+
+        {/* Section Enveloppes masquées */}
         {hiddenEnvelopes.length > 0 && (
           <View style={styles.hiddenSection}>
             <TouchableOpacity 
-              onPress={() => setHideList(!hideList)}
-              activeOpacity={0.7} // Gère l'intensité de la transparence au clic
-              style={{ paddingVertical: 10 }} // Donne une vraie zone de clic confortable
+              onPress={() => setShowHiddenList(!showHiddenList)}
+              activeOpacity={0.7}
+              style={{ paddingVertical: 10 }}
             >
-                 <Text style={[styles.hiddenSectionTitle, { color: theme.textSecondary }]} onPress={() => setHideList(!hideList)}>
-              Enveloppes masquées ({hiddenEnvelopes.length})
-            </Text>
+              <Text style={[styles.hiddenSectionTitle, { color: theme.textSecondary }]}>
+                Enveloppes masquées ({hiddenEnvelopes.length})
+              </Text>
             </TouchableOpacity>
-         
-            
-            {hideList && (<View style={styles.hiddenChipsContainer}>
-              {hiddenEnvelopes.map((env) => (
-                <TouchableOpacity
-                  key={env.id}
-                  style={[styles.hiddenChip, { backgroundColor: theme.divider }]}
-                  onPress={() => {
-                    Alert.alert(
-                      "Réafficher l'enveloppe",
-                      `Voulez-vous réafficher l'enveloppe "${env.name}" sur votre tableau de bord ?`,
-                      [
-                        { text: "Annuler", style: "cancel" },
-                        { 
-                          text: "Réafficher", 
-                          onPress: () => toggleHideEnvelope(currentMonth, env.id) 
-                        }
-                      ]
-                    );
-                  }}
-                >
-                  <Text style={{ marginRight: 4 }}>{env.icon}</Text>
-                  <Text style={[styles.hiddenChipText, { color: theme.textSecondary }]}>
-                    {env.name}
-                  </Text>
-                  <Ionicons name="eye-outline" size={14} color={theme.textLight} style={{ marginLeft: 6 }} />
-                </TouchableOpacity>
-              ))}
-            </View>)}
-            
+           
+            {showHiddenList && (
+              <View style={styles.hiddenChipsContainer}>
+                {hiddenEnvelopes.map((env) => (
+                  <TouchableOpacity
+                    key={env.id}
+                    style={[styles.hiddenChip, { backgroundColor: theme.divider }]}
+                    onPress={() => {
+                      Alert.alert(
+                        "Réafficher l'enveloppe",
+                        `Voulez-vous réafficher l'enveloppe "${env.name}" sur votre tableau de bord ?`,
+                        [
+                          { text: "Annuler", style: "cancel" },
+                          { text: "Réafficher", onPress: () => toggleHideEnvelope(currentMonth, env.id) }
+                        ]
+                      );
+                    }}
+                  >
+                    <Text style={{ marginRight: 4 }}>{env.icon}</Text>
+                    <Text style={[styles.hiddenChipText, { color: theme.textSecondary }]}>{env.name}</Text>
+                    <Ionicons name="eye-outline" size={14} color={theme.textLight} style={{ marginLeft: 6 }} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
         )}
-        
       </ScrollView>
 
       {showPremiumMessage && (
         <View style={[styles.premiumAlertBadge, { backgroundColor: theme.backgroundCard, borderColor: theme.error }]}>
           <Ionicons name="lock-closed" size={16} color={theme.error} style={{ marginRight: 8 }} />
           <Text style={[styles.premiumAlertText, { color: theme.error }]}>
-            Passez Premium pour créer plus de 5 enveloppes.
+            Passez Premium pour créer plus de 3 enveloppes.
           </Text>
         </View>
       )}
    
-        <TouchableOpacity
-          style={[styles.addEnvButton, { backgroundColor: theme.primary }]}
-          onPress={sortedEnvelopes.length>=5 && !premium ? displayMessage : navigateToAddEnvelope}
-        >
-          <Ionicons name="add" size={28} color={theme.textInverse} />
-        </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.addEnvButton, { backgroundColor: theme.primary }]}
+        onPress={safeEnvelopes.length >= 3 && !premium ? displayMessage : navigateToAddEnvelope}
+      >
+        <Ionicons name="add" size={28} color={theme.textInverse} />
+      </TouchableOpacity>
     </View>
   );
 }
+
+// Les styles restent inchangés...
 
 const styles = StyleSheet.create({
   container: {
@@ -670,9 +529,27 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  rolloverActionContainer: {
+    paddingHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  rolloverActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 8,
+  },
+  rolloverActionText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+  },
   envelopesSection: {
     padding: 16,
-    
+
   },
   sectionTitle: {
     fontSize: 18,

@@ -26,18 +26,52 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
   const deleteExpense = useBudgetStore(state => state.deleteExpense);
   const formatCurrency = useCurrencyFormatter()
   const { navigateToAddExpense, navigateToEditExpense } = useAppNavigation();
-  const [handleAllShow, setHandleAllShow] = useState(false)
-  const toggleHideEnvelope = useBudgetStore(state => state.toggleHideEnvelope)
+  const [handleAllShow, setHandleAllShow] = useState(false);
+  const [showTransactions, setShowTransactions] = useState(true);
+  const [showBudgets, setShowBudgets] = useState(true);
+  const toggleHideEnvelope = useBudgetStore(state => state.toggleHideEnvelope);
   const toggleTransactionCheck = useBudgetStore(state => state.toggleTransactionCheck);
+  const setEnvelopeRolloverMode = useBudgetStore(state => state.setEnvelopeRolloverMode);
+  const budgetHistory = useBudgetStore(state => state.budgetHistory);
 
   const currentBudget = monthlyBudgets[currentMonth];
   const envelope = currentBudget?.envelopes.find(e => e.id === envelopeId);
+
+  const [isRolloverOpen, setIsRolloverOpen] = useState(false);
+
+  // 🔽 AJOUTER CETTE LISTE DE MODES AVANT LES CALCULS DE STATISTIQUES
+  const rolloverModes = [
+    { id: 'remaining', label: 'Solde restant', icon: 'arrow-forward-outline' },
+    { id: 'budget', label: 'Budget initial', icon: 'wallet-outline' },
+    { id: 'both', label: 'Cumuler les deux', icon: 'add-circle-outline' },
+    { id: 'none', label: 'Ne rien reporter', icon: 'close-circle-outline' },
+  ];
+
+  const activeMode = envelope.rolloverMode || (envelope.rolloverEnabled ? 'both' : 'none');
+  const currentModeObj = rolloverModes.find(m => m.id === activeMode) || rolloverModes[2];
   
+  const HISTORY_CONFIG = {
+    allocation_update: { icon: 'pencil',  color: '#FF9800', label: 'Modification budget' },
+    envelope_added:    { icon: 'add',     color: '#4CAF50', label: 'Enveloppe ajoutée'   },
+    envelope_deleted:  { icon: 'close',   color: '#F44336', label: 'Enveloppe supprimée' },
+  };
+
   // Récupérer les transactions de cette enveloppe
   const currentTransactions = transactions[currentMonth] || [];
   const envelopeTransactions = currentTransactions
     .filter(t => t.envelopeId === envelopeId)
     .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  // Historique budget pour cette enveloppe (tous les mois)
+  const envelopeHistory = budgetHistory
+    .filter(e => e.envelopeId === envelopeId)
+    .map(e => ({ ...e, _kind: 'budget' }));
+
+  // Liste fusionnée avec filtres
+  const mergedItems = [
+    ...(showTransactions ? envelopeTransactions.map(t => ({ ...t, _kind: 'transaction' })) : []),
+    ...(showBudgets ? envelopeHistory : []),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
 
   if (!envelope) {
     return (
@@ -142,11 +176,7 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
     : 0;
 
   const lastTransaction = envelopeTransactions[0];
-  const transactionsOrdered = [...envelopeTransactions];
-
-  const transactionsToDisplay = handleAllShow 
-    ? transactionsOrdered 
-    : transactionsOrdered.slice(0, 3);
+  const itemsToDisplay = handleAllShow ? mergedItems : mergedItems.slice(0, 5);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -168,7 +198,7 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
           <View style={styles.summaryRow}>
             <View style={styles.summaryItem}>
               <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
-                Budget alloué
+                Budget
               </Text>
               <Text style={[styles.summaryAmount, { color: theme.text }]}>
                 {formatCurrency(envelope.allocatedAmount)}
@@ -189,7 +219,7 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
 
           <View style={[styles.remainingContainer, { borderTopColor: theme.divider }]}>
             <Text style={[styles.remainingLabel, { color: theme.textSecondary }]}>
-              Reste disponible
+              Solde
             </Text>
             <Text style={[
               styles.remainingAmount,
@@ -216,7 +246,7 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
           </View>
 
           {/* Badges */}
-          <View style={styles.badgesContainer}>
+          {/* <View style={styles.badgesContainer}>
             <TouchableOpacity 
               style={
                 envelope.rolloverEnabled 
@@ -246,7 +276,74 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
                 </Text>
               </View>
             )}
+          </View> */}
+
+        {/* BLOC ACCORDÉON : Mode de Report (Rollover) */}
+        <View style={styles.rolloverSection}>
+         <View style={styles.sectionHeaderContainer}>
+            <Ionicons name="sync-outline" size={18} color={theme.primary} />
+            <Text style={[styles.sectionTitleReport, { color: theme.text }]}>
+              Mode de report mensuel
+            </Text>
           </View>
+          
+          {/* Bouton principal qui affiche le mode actif */}
+          <TouchableOpacity 
+            style={[styles.rolloverTrigger, { backgroundColor: theme.backgroundCard, borderColor: theme.divider }]}
+            onPress={() => setIsRolloverOpen(!isRolloverOpen)}
+          >
+            <View style={styles.rolloverTriggerLeft}>
+              <Ionicons name={currentModeObj.icon} size={20} color={theme.primary} />
+              <Text style={[styles.rolloverTriggerText, { color: theme.text }]}>
+                {currentModeObj.label}
+              </Text>
+            </View>
+            <Ionicons 
+              name={isRolloverOpen ? "chevron-up-outline" : "chevron-down-outline"} 
+              size={18} 
+              color={theme.textSecondary} 
+            />
+          </TouchableOpacity>
+
+          {/* Les choix s'ouvrent uniquement si isRolloverOpen est vrai */}
+          {isRolloverOpen && (
+            <View style={[styles.rolloverGrid, { backgroundColor: theme.backgroundCard, borderColor: theme.divider }]}>
+              {rolloverModes.map((mode) => {
+                const isSelected = activeMode === mode.id;
+                return (
+                  <TouchableOpacity
+                    key={mode.id}
+                    style={[
+                      styles.rolloverOption,
+                      { borderColor: theme.divider },
+                      isSelected && { 
+                        backgroundColor: theme.primary + '15', 
+                        borderColor: theme.primary 
+                      }
+                    ]}
+                    onPress={() => {
+                      setEnvelopeRolloverMode(envelope.id, mode.id);
+                      setIsRolloverOpen(false); // Referme automatiquement après sélection
+                    }}
+                  >
+                    <Ionicons 
+                      name={mode.icon} 
+                      size={18} 
+                      color={isSelected ? theme.primary : theme.textSecondary} 
+                    />
+                    <Text style={[
+                      styles.rolloverOptionText, 
+                      { color: isSelected ? theme.primary : theme.text },
+                      isSelected && { fontWeight: '700' }
+                    ]}>
+                      {mode.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
         </View>
 
         {/* BLOC MODIFIÉ : Boutons alignés côte à côte (flexDirection: 'row') */}
@@ -329,115 +426,121 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
         <View style={styles.transactionsSection}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Transactions récentes
+              Activité récente
             </Text>
-            
-            {envelopeTransactions.length > 3 && (
-              <TouchableOpacity
-                style={styles.boutonShowAll}
-                onPress={() => setHandleAllShow(!handleAllShow)}
-              >
+            {mergedItems.length > 5 && (
+              <TouchableOpacity style={styles.boutonShowAll} onPress={() => setHandleAllShow(!handleAllShow)}>
                 <Text style={[styles.boutonShowAllText, { color: theme.primary }]}>
-                  {handleAllShow ? "Réduire" : "Tout afficher"}
+                  {handleAllShow ? 'Réduire' : 'Tout afficher'}
                 </Text>
               </TouchableOpacity>
             )}
           </View>
+
+          {/* Filtres */}
+          <View style={styles.filterBar}>
+            <TouchableOpacity style={styles.filterChip} onPress={() => setShowTransactions(v => !v)}>
+              <Ionicons
+                name={showTransactions ? 'checkbox' : 'square-outline'}
+                size={16}
+                color={showTransactions ? theme.primary : theme.textLight}
+              />
+              <Text style={[styles.filterChipText, { color: showTransactions ? theme.text : theme.textLight }]}>
+                Transactions
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.filterChip} onPress={() => setShowBudgets(v => !v)}>
+              <Ionicons
+                name={showBudgets ? 'checkbox' : 'square-outline'}
+                size={16}
+                color={showBudgets ? theme.primary : theme.textLight}
+              />
+              <Text style={[styles.filterChipText, { color: showBudgets ? theme.text : theme.textLight }]}>
+                Budgets
+              </Text>
+            </TouchableOpacity>
+          </View>
           
-          {envelopeTransactions.length > 0 ? (
-            transactionsToDisplay.map((transaction) => (
-  <View 
-    key={transaction.id} 
+          {itemsToDisplay.length > 0 ? (
+            itemsToDisplay.map((item) => item._kind === 'transaction' ? (
+  <View
+    key={item.id}
     style={[styles.transactionCard, { backgroundColor: theme.backgroundCard }]}
   >
-    {/* 1. AJOUT : Bouton Check (Pointage) à gauche de la transaction */}
     <TouchableOpacity
       style={styles.checkButtonContainer}
-      onPress={() => toggleTransactionCheck(currentMonth, transaction.id)}
+      onPress={() => toggleTransactionCheck(currentMonth, item.id)}
       hitSlop={{ top: 15, bottom: 15, left: 15, right: 10 }}
     >
-      <Ionicons 
-        name={transaction.isChecked ? "checkmark-circle" : "ellipse-outline"} 
-        size={22} 
-        color={transaction.isChecked ? theme.success : theme.textLight} 
+      <Ionicons
+        name={item.isChecked ? 'checkmark-circle' : 'ellipse-outline'}
+        size={22}
+        color={item.isChecked ? theme.success : theme.textLight}
       />
     </TouchableOpacity>
-
-    <TouchableOpacity 
+    <TouchableOpacity
       style={styles.transactionMain}
-      onPress={() => navigateToEditExpense(transaction.id)}
+      onPress={() => navigateToEditExpense(item.id)}
       activeOpacity={0.7}
     >
-      {/* MODIFICATION : Ajout de l'opacité si la transaction est cochée */}
-      <View style={[styles.transactionLeft, transaction.isChecked && { opacity: 0.5 }]}>
-        <View style={[
-          styles.transactionIcon,
-          { backgroundColor: envelope.color + '20' }
-        ]}>
+      <View style={[styles.transactionLeft, item.isChecked && { opacity: 0.5 }]}>
+        <View style={[styles.transactionIcon, { backgroundColor: envelope.color + '20' }]}>
           <Text style={styles.transactionEmoji}>{envelope.icon}</Text>
         </View>
-        
         <View style={styles.transactionInfo}>
-          <Text style={[styles.transactionDescription, { color: theme.text }]}>
-            {transaction.description}
-          </Text>
-          <View style={styles.transactionMeta}>
-            <Text style={[styles.transactionDate, { color: theme.textSecondary }]}>
-              {formatDate(transaction.date)}
-            </Text>
-          </View>
+          <Text style={[styles.transactionDescription, { color: theme.text }]}>{item.description}</Text>
+          <Text style={[styles.transactionDate, { color: theme.textSecondary }]}>{formatDate(item.date)}</Text>
         </View>
       </View>
-
-      {/* MODIFICATION : Ajout de l'opacité ici aussi */}
-      <View style={[styles.transactionRight, transaction.isChecked && { opacity: 0.5 }]}>
-        <Text style={[
-          styles.transactionAmount, 
-          { color: transaction.amount < 0 ? theme.success : theme.error }
-        ]}>
-          {transaction.amount < 0 ? '+ ' : '- '}
-          {formatCurrency(Math.abs(transaction.amount))}
+      <View style={[styles.transactionRight, item.isChecked && { opacity: 0.5 }]}>
+        <Text style={[styles.transactionAmount, { color: item.amount < 0 ? theme.success : theme.error }]}>
+          {item.amount < 0 ? '+ ' : '- '}{formatCurrency(Math.abs(item.amount))}
         </Text>
         <Ionicons name="chevron-forward" size={16} color={theme.textLight} style={styles.chevron} />
       </View>
     </TouchableOpacity>
-
-    <TouchableOpacity 
+    <TouchableOpacity
       style={[styles.deleteButtonTransaction, { backgroundColor: theme.errorLight }]}
-      onPress={() => {
-        Alert.alert(
-          "Supprimer la transaction",
-          `Voulez-vous vraiment supprimer "${transaction.description}" ?`,
-          [
-            { text: "Annuler", style: "cancel" },
-            {
-              text: "Supprimer",
-              onPress: () => deleteExpense(transaction.id, transaction.envelopeId, transaction.amount),
-              style: "destructive"
-            }
-          ]
-        );
-      }}
+      onPress={() => Alert.alert('Supprimer la transaction', `Voulez-vous vraiment supprimer "${item.description}" ?`, [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Supprimer', onPress: () => deleteExpense(item.id, item.envelopeId, item.amount), style: 'destructive' },
+      ])}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
     >
       <Ionicons name="trash-outline" size={18} color={theme.error} />
     </TouchableOpacity>
   </View>
-))
-            // transactionsToDisplay.map((transaction) => (
-            //   <View 
-            //     key={transaction.id} 
-            //     style={[styles.transactionCard, { backgroundColor: theme.backgroundCard }]}
-            //   >
-            //     <TouchableOpacity 
-            //       style={styles.transactionMain}
-            //       onPress={() => navigateToEditExpense(transaction.id)}
-            //       activeOpacity={0.7}
-            //     >
-            //       <View style={styles.transactionLeft}>
-            //         <View style={[
-            //           styles.transactionIcon,
-            //           { backgroundColor: envelope.color + '20' }
+) : (() => {
+  const cfg = HISTORY_CONFIG[item.type] ?? { icon: 'ellipse', color: theme.primary, label: '' };
+  return (
+    <View key={item.id} style={[styles.historyCard, { backgroundColor: theme.backgroundCard }]}>
+      <View style={styles.historyIconContainer}>
+        <View style={[styles.historyIconCircle, { backgroundColor: (item.envelopeColor ?? envelope.color) + '28' }]}>
+          <Text style={styles.historyEmoji}>{item.envelopeIcon ?? envelope.icon}</Text>
+        </View>
+        <View style={[styles.historyBadge, { backgroundColor: cfg.color }]}>
+          <Ionicons name={cfg.icon} size={8} color="#fff" />
+        </View>
+      </View>
+      <View style={styles.historyInfo}>
+        <Text style={[styles.historyLabel, { color: theme.textSecondary }]}>{cfg.label}</Text>
+        <Text style={[styles.historyMois, { color: theme.textLight }]}>
+          {new Date(item.month + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+        </Text>
+      </View>
+      <View style={styles.historyRight}>
+        {item.type === 'allocation_update' && (
+          <Text style={[styles.historyAmount, { color: theme.textSecondary }]}>
+            {formatCurrency(item.oldAmount)} → {formatCurrency(item.newAmount)}
+          </Text>
+        )}
+        {item.type === 'envelope_added' && <Text style={[styles.historyAmount, { color: '#4CAF50' }]}>Créée</Text>}
+        {item.type === 'envelope_deleted' && <Text style={[styles.historyAmount, { color: '#F44336' }]}>Supprimée</Text>}
+      </View>
+    </View>
+  );
+})())
+            // legacy commented block removed
             //         ]}>
             //           <Text style={styles.transactionEmoji}>{envelope.icon}</Text>
             //         </View>
@@ -487,15 +590,12 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
             //       <Ionicons name="trash-outline" size={18} color={theme.error} />
             //     </TouchableOpacity>
             //   </View>
-            // ))
           ) : (
             <View style={[styles.emptyTransactions, { backgroundColor: theme.backgroundCard }]}>
               <Ionicons name="receipt-outline" size={48} color={theme.textLight} />
-              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                Aucune transaction
-              </Text>
+              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Aucune activité</Text>
               <Text style={[styles.emptySubtext, { color: theme.textLight }]}>
-                Les dépenses de cette enveloppe apparaîtront ici
+                Les dépenses et modifications apparaîtront ici
               </Text>
             </View>
           )}
@@ -893,5 +993,90 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 4,
   },
- 
+  rolloverSection: {
+    paddingHorizontal: 16,
+    marginBottom: 16,
+  },
+  rolloverTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  rolloverTriggerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rolloverTriggerText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  rolloverGrid: {
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  rolloverOption: {
+    flex: 1,
+    minWidth: '45%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 6,
+  },
+  rolloverOptionText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  sectionHeaderContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,          // Espace entre l'icône et le texte
+    marginBottom: 8, // Espace avant le bouton de sélection
+    marginTop: 6,    // Léger espace au-dessus pour décoller du bloc précédent
+  },
+  sectionTitleReport: {
+    fontSize: 14,
+    fontWeight: '700',
+    textTransform: 'uppercase', // Optionnel : donne un look "titre de catégorie" très propre
+    letterSpacing: 0.5,         // Donne de l'air aux lettres en majuscules
+    opacity: 0.9,
+  },
+  filterBar: { flexDirection: 'row', gap: 16, paddingHorizontal: 16, paddingBottom: 12 },
+  filterChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  filterChipText: { fontSize: 13, fontWeight: '600' },
+  historyCard: {
+    flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 8,
+    marginHorizontal: 16, padding: 12, gap: 12,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06, shadowRadius: 2, elevation: 1,
+  },
+  historyIconContainer: { width: 44, height: 44, flexShrink: 0 },
+  historyIconCircle: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  historyEmoji: { fontSize: 20 },
+  historyBadge: {
+    position: 'absolute', bottom: 0, right: 0, width: 17, height: 17,
+    borderRadius: 9, justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#fff',
+  },
+  historyInfo: { flex: 1 },
+  historyLabel: { fontSize: 11, marginBottom: 1 },
+  historyMois: { fontSize: 12 },
+  historyRight: { alignItems: 'flex-end' },
+  historyAmount: { fontSize: 12, fontWeight: '600' },
 });

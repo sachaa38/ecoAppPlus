@@ -1,18 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Alert,
-    Dimensions,
-    Keyboard,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
-    View
+  Alert,
+  Dimensions,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../contexts/ThemeContext';
 import { useBudgetStore } from '../store/budgetStore';
 import { useCurrencyFormatter } from '../utils/currency';
@@ -21,6 +22,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function BudgetAllocationScreen({ navigation, route }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const formatCurrency = useCurrencyFormatter();
   
   // Enveloppe initiale ciblée
@@ -30,9 +32,12 @@ export default function BudgetAllocationScreen({ navigation, route }) {
   const currentMonth = useBudgetStore(state => state.currentMonth);
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const updateEnvelopesAllocation = useBudgetStore(state => state.updateEnvelopesAllocation);
+  const premium = useBudgetStore(state => state.isPremium);
 
   const currentBudget = monthlyBudgets[currentMonth];
   const envelopes = currentBudget?.envelopes || [];
+
+  const envelopesToRender = premium ? envelopes : envelopes.slice(0, 3);
 
   // Indexation de l'enveloppe
   const initialIndex = envelopes.findIndex(e => e.id === focusEnvelopeId);
@@ -130,12 +135,17 @@ const handleSave = async () => {
     Alert.alert("Erreur", "La fonction de sauvegarde n'est pas connectée au store.");
   }
 };
-  return (
+
+return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         
-        {/* Contenu principal scrollable s'il y a un petit écran */}
-        <View style={styles.content}>
+        {/* MODIFICATION : On transforme la View en ScrollView pour les petits écrans */}
+        <ScrollView 
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
           
           {/* CARDS HORIZONTALES SWIPABLES */}
           <View style={styles.swipeContainer}>
@@ -148,7 +158,7 @@ const handleSave = async () => {
               snapToInterval={SCREEN_WIDTH}
               decelerationRate="fast"
             >
-              {envelopes.map((env) => (
+              {envelopesToRender.map((env) => (
                 <View key={env.id} style={styles.swipePage}>
                   <View style={[styles.envelopeHeaderCard, { backgroundColor: theme.backgroundCard }]}>
                     <View style={[styles.iconBadge, { backgroundColor: env.color + '20' }]}>
@@ -169,21 +179,20 @@ const handleSave = async () => {
             </ScrollView>
 
             {/* Indicateurs de pages (Dots) */}
-      <View style={[styles.paginationDots, { backgroundColor: theme.backgroundCard + '80' }]}> 
-  {/* Le '+ '80' ' ajoute 50% d'opacité en hexa à ton fond de carte, très propre */}
-  {envelopes.map((_, i) => (
-    <View 
-      key={i} 
-      style={[
-        styles.dot, 
-        { 
-          backgroundColor: i === activeIndex ? currentEnvelope.color : theme.textLight, 
-          width: i === activeIndex ? 16 : 6 // Légèrement agrandi pour accentuer l'effet actif
-        }
-      ]} 
-    />
-  ))}
-</View>
+            <View style={[styles.paginationDots, { backgroundColor: theme.backgroundCard + '80' }]}> 
+              {envelopesToRender.map((_, i) => (
+                <View 
+                  key={i} 
+                  style={[
+                    styles.dot, 
+                    { 
+                      backgroundColor: i === activeIndex ? currentEnvelope.color : theme.textLight, 
+                      width: i === activeIndex ? 16 : 6 
+                    }
+                  ]} 
+                />
+              ))}
+            </View>
           </View>
 
           {/* SÉLECTEUR DE MODE : NOUVEAU BUDGET / AJOUTER */}
@@ -201,6 +210,12 @@ const handleSave = async () => {
               ]}>
                 Nouveau budget
               </Text>
+              <Text style={[
+                styles.modeTabHint,
+                { color: mode === 'set' ? theme.textInverse + 'CC' : theme.textLight }
+              ]}>
+                Remplace le budget existant
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -215,6 +230,12 @@ const handleSave = async () => {
                 { color: mode === 'add' ? theme.textInverse : theme.textSecondary }
               ]}>
                 Ajouter au budget
+              </Text>
+              <Text style={[
+                styles.modeTabHint,
+                { color: mode === 'add' ? theme.textInverse + 'CC' : theme.textLight }
+              ]}>
+                S'ajoute au budget existant
               </Text>
             </TouchableOpacity>
           </View>
@@ -237,17 +258,17 @@ const handleSave = async () => {
                 keyboardType="decimal-pad"
                 value={amount}
                 onChangeText={handleInputChange}
-                selectTextOnFocus={false} // 👈 On désactive la sélection automatique qui bugue
+                selectTextOnFocus={false}
                 clearTextOnFocus={true}
               />
               <Text style={[styles.hugeCurrency, { color: theme.textSecondary }]}>€</Text>
             </View>
           </View>
 
-        </View>
+        </ScrollView>
 
         {/* BARRE D'ACTION FIXE ET SÉCURISÉE EN BAS */}
-        <View style={[styles.footerActions, { backgroundColor: theme.backgroundCard, borderTopColor: theme.divider }]}>
+        <View style={[styles.footerActions, { backgroundColor: theme.backgroundCard, borderTopColor: theme.divider, paddingBottom: Math.max(insets.bottom, 16) }]}>
           <TouchableOpacity
             style={[styles.cancelButton, { borderColor: theme.divider }]}
             onPress={() => {
@@ -278,6 +299,14 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'space-between', // Force le footer à rester solidement ancré en bas
   },
+  scrollView: {
+    flex: 1,
+  },
+  // À AJOUTER :
+  scrollContent: {
+    paddingTop: Platform.OS === 'ios' ? 16 : 30,
+    paddingBottom: 20,
+  },
   content: {
     flex: 1,
     paddingTop: Platform.OS === 'ios' ? 16 : 30,
@@ -291,6 +320,7 @@ const styles = StyleSheet.create({
     width: SCREEN_WIDTH,
     alignItems: 'center',
     paddingHorizontal: 24,
+   
   },
   envelopeHeaderCard: {
     width: '100%',
@@ -337,7 +367,8 @@ paginationDots: {
   borderRadius: 16,          // Arrondit parfaitement les bords en forme de pilule
   
   marginVertical: 12,        // Espace au-dessus et en-dessous de la capsule
-  gap: 6,                    // Espace uniforme entre chaque point
+  gap: 6, 
+  marginTop: 0                   // Espace uniforme entre chaque point
 },
 dot: {
   height: 6,
@@ -362,6 +393,10 @@ dot: {
   modeTabText: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  modeTabHint: {
+    fontSize: 11,
+    marginTop: 2,
   },
   inputContainer: {
     alignItems: 'center',
@@ -396,7 +431,7 @@ dot: {
   footerActions: {
     flexDirection: 'row',
     padding: 16,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 16, // Gère la zone d'encoche iOS du bas
+    paddingBottom: 16,
     borderTopWidth: 1,
     gap: 12,
     alignItems: 'center',

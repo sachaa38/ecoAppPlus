@@ -476,7 +476,15 @@ const loadOfferings = async () => {
           )}
         </TouchableOpacity>
 
-       
+        <TouchableOpacity
+          style={styles.restoreButton}
+          onPress={handleRestore}
+          disabled={purchasing}
+        >
+          <Text style={[styles.restoreButtonText, { color: theme.primary }]}>
+            Restaurer mes achats
+          </Text>
+        </TouchableOpacity>
 
         <Text style={[styles.termsText, { color: theme.textLight }]}>
           Renouvellement automatique. Annulez à tout moment depuis le Play Store.

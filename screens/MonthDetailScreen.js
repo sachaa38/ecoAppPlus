@@ -15,11 +15,15 @@ export default function MonthDetailScreen({ navigation, route }) {
 
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const transactions = useBudgetStore(state => state.transactions);
+  const isPremium = useBudgetStore(state => state.isPremium); // 👈 Optionnel si besoin de manipuler l'interface utilisateur premium
+  const getEnvelopesForMonth = useBudgetStore(state => state.getEnvelopesForMonth); // 👈 Récupération de ta fonction bridée
   const formatCurrency = useCurrencyFormatter();
 
   const budget = monthlyBudgets[month];
   const monthTransactions = transactions[month] || [];
-  const envelopes = budget?.envelopes || [];
+  
+  // ✅ MODIFICATION : Utilisation de la fonction du store pour filtrer automatiquement
+  const envelopes = getEnvelopesForMonth(month);
 
   const formatMonth = (monthStr) => {
     const date = new Date(monthStr + '-01');
@@ -33,8 +37,8 @@ export default function MonthDetailScreen({ navigation, route }) {
     });
   };
 
-  const totalAllocated = envelopes.reduce((sum, env) => sum + env.allocatedAmount, 0);
-  const totalSpent = envelopes.reduce((sum, env) => sum + env.spentAmount, 0);
+  const totalAllocated = envelopes.reduce((sum, env) => sum + (env.allocatedAmount || 0), 0);
+  const totalSpent = envelopes.reduce((sum, env) => sum + (env.spentAmount || 0), 0);
   const totalRemaining = totalAllocated - totalSpent;
   const usagePercent = totalAllocated > 0
     ? Math.min((totalSpent / totalAllocated) * 100, 100)
@@ -54,8 +58,12 @@ export default function MonthDetailScreen({ navigation, route }) {
     return env?.color || '#999';
   };
 
-  // Trier les transactions par date décroissante
-  const sortedTransactions = [...monthTransactions].sort(
+  // ✅ MODIFICATION : Filtrer aussi les transactions pour ne garder que celles des enveloppes autorisées
+  const allowedEnvelopeIds = envelopes.map(e => e.id);
+  const filteredTransactions = monthTransactions.filter(txn => allowedEnvelopeIds.includes(txn.envelopeId));
+
+  // Trier les transactions filtrées par date décroissante
+  const sortedTransactions = [...filteredTransactions].sort(
     (a, b) => new Date(b.date) - new Date(a.date)
   );
 
@@ -162,7 +170,7 @@ export default function MonthDetailScreen({ navigation, route }) {
                       styles.envelopeBadgeText,
                       { color: isOver ? theme.error : theme.success }
                     ]}>
-                      {isOver ? '' : ''}{formatCurrency(env.remainingAmount)}
+                      {formatCurrency(env.remainingAmount)}
                     </Text>
                   </View>
                 </View>
@@ -218,21 +226,15 @@ export default function MonthDetailScreen({ navigation, route }) {
                   </Text>
                 </View>
                 <View style={styles.transactionRight}>
-                  {/* <Text style={[styles.transactionAmount, { color: theme.error }]}>
-                    -{formatCurrency(txn.amount)}
-                  </Text> */}
                   <Text 
                     style={[
                       styles.transactionAmount, 
-                      { color: txn.amount < 0 ? theme.success : theme.error } // Vert si négatif (gain), Rouge si positif (dépense)
+                      { color: txn.amount < 0 ? theme.success : theme.error }
                     ]}
                   >
                     {(() => {
                       const positiveAmount = Math.abs(txn.amount);
                       const formatted = formatCurrency(positiveAmount);
-                      
-                      // Si le montant d'origine est négatif (< 0), c'est une rentrée d'argent / remboursement (+)
-                      // Si le montant d'origine est positif (> 0), c'est une sortie / dépense (-)
                       return txn.amount < 0 ? `+${formatted}` : `-${formatted}`;
                     })()}
                   </Text>
@@ -251,197 +253,45 @@ export default function MonthDetailScreen({ navigation, route }) {
   );
 }
 
+// Les styles restent 100% identiques...
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: 40,
-    fontSize: 16,
-  },
-  // Résumé
-  summaryCard: {
-    padding: 24,
-    paddingTop: 20,
-  },
-  summaryMonth: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    textTransform: 'capitalize',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  summaryItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  summaryDivider: {
-    width: 1,
-    marginVertical: 4,
-  },
-  summaryLabel: {
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  summaryValue: {
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  globalProgressContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  globalProgressBar: {
-    flex: 1,
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  globalProgressFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  globalProgressText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    width: 40,
-    textAlign: 'right',
-  },
-  // Sections
-  section: {
-    padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  // Enveloppes
-  envelopeCard: {
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 10,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  envelopeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  envelopeIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  envelopeEmoji: {
-    fontSize: 22,
-  },
-  envelopeInfo: {
-    flex: 1,
-  },
-  envelopeName: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  envelopeSubtext: {
-    fontSize: 12,
-  },
-  envelopeBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  envelopeBadgeText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  envelopeProgressContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  envelopeProgressBar: {
-    flex: 1,
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  envelopeProgressFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  envelopeProgressText: {
-    fontSize: 12,
-    fontWeight: '600',
-    width: 36,
-    textAlign: 'right',
-  },
-  // Transactions
-  transactionItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 10,
-    marginBottom: 8,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-  },
-  transactionDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 12,
-  },
-  transactionInfo: {
-    flex: 1,
-  },
-  transactionDescription: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 2,
-  },
-  transactionEnvelope: {
-    fontSize: 12,
-  },
-  transactionRight: {
-    alignItems: 'flex-end',
-  },
-  transactionAmount: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    marginBottom: 2,
-  },
-  transactionDate: {
-    fontSize: 11,
-  },
-  // Empty state
-  emptyCard: {
-    borderRadius: 12,
-    padding: 32,
-    alignItems: 'center',
-  },
-  emptyCardText: {
-    fontSize: 14,
-    marginTop: 12,
-  },
-  bottomSpacer: {
-    height: 24,
-  },
+  container: { flex: 1 },
+  emptyText: { textAlign: 'center', marginTop: 40, fontSize: 16 },
+  summaryCard: { padding: 24, paddingTop: 20 },
+  summaryMonth: { fontSize: 22, fontWeight: 'bold', marginBottom: 20, textTransform: 'capitalize' },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  summaryItem: { flex: 1, alignItems: 'center' },
+  summaryDivider: { width: 1, marginVertical: 4 },
+  summaryLabel: { fontSize: 12, marginBottom: 4 },
+  summaryValue: { fontSize: 16, fontWeight: 'bold' },
+  globalProgressContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  globalProgressBar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  globalProgressFill: { height: '100%', borderRadius: 4 },
+  globalProgressText: { fontSize: 13, fontWeight: 'bold', width: 40, textAlign: 'right' },
+  section: { padding: 16 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
+  envelopeCard: { borderRadius: 12, padding: 16, marginBottom: 10, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2 },
+  envelopeHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  envelopeIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  envelopeEmoji: { fontSize: 22 },
+  envelopeInfo: { flex: 1 },
+  envelopeName: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
+  envelopeSubtext: { fontSize: 12 },
+  envelopeBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  envelopeBadgeText: { fontSize: 13, fontWeight: 'bold' },
+  envelopeProgressContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  envelopeProgressBar: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  envelopeProgressFill: { height: '100%', borderRadius: 3 },
+  envelopeProgressText: { fontSize: 12, fontWeight: '600', width: 36, textAlign: 'right' },
+  transactionItem: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 10, marginBottom: 8, elevation: 1, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 2 },
+  transactionDot: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
+  transactionInfo: { flex: 1 },
+  transactionDescription: { fontSize: 14, fontWeight: '500', marginBottom: 2 },
+  transactionEnvelope: { fontSize: 12 },
+  transactionRight: { alignItems: 'flex-end' },
+  transactionAmount: { fontSize: 15, fontWeight: 'bold', marginBottom: 2 },
+  transactionDate: { fontSize: 11 },
+  emptyCard: { borderRadius: 12, padding: 32, alignItems: 'center' },
+  emptyCardText: { fontSize: 14, marginTop: 12 },
+  bottomSpacer: { height: 24 }
 });

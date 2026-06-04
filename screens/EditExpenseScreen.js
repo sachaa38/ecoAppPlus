@@ -30,10 +30,13 @@ export default function EditExpenseScreen({ navigation, route }) {
   const currentBudget = monthlyBudgets[currentMonth];
   const envelopes = currentBudget?.envelopes || [];
 
-  // Récupérer la transaction à modifier
+  // Récupérer la transaction à modifier (cherche dans tous les mois)
   const { transactionId } = route.params;
-  const monthTransactions = transactions[currentMonth] || [];
-  const transaction = monthTransactions.find(txn => txn.id === transactionId);
+  let transaction = null;
+  for (const txns of Object.values(transactions)) {
+    const found = txns.find(txn => txn.id === transactionId);
+    if (found) { transaction = found; break; }
+  }
 
   if (!transaction) {
     navigation.goBack();
