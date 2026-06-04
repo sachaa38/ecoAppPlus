@@ -3,13 +3,9 @@ import Purchases, { LOG_LEVEL } from 'react-native-purchases';
 const REVENUECAT_ANDROID_KEY = 'goog_TrnfmCChxAOchrtIJeAoEZoddOC'; // ← Ta clé RevenueCat
 
 export const configurePurchases = async () => {
-  try {
-    if (__DEV__) Purchases.setLogLevel(LOG_LEVEL.DEBUG);
-    await Purchases.configure({ apiKey: REVENUECAT_ANDROID_KEY });
-    console.log('✅ RevenueCat configuré');
-  } catch (error) {
-    console.error('❌ Erreur RevenueCat:', error);
-  }
+  if (__DEV__) Purchases.setLogLevel(LOG_LEVEL.DEBUG);
+  await Purchases.configure({ apiKey: REVENUECAT_ANDROID_KEY });
+  console.log('✅ RevenueCat configuré');
 };
 
 export const getOfferings = async () => {
@@ -72,6 +68,10 @@ export const checkPremiumStatus = async () => {
 
 export const identifyUser = async (email) => {
   try {
+    if (!Purchases.isConfigured) {
+      console.warn('⚠️ RevenueCat non configuré, identification ignorée');
+      return;
+    }
     await Purchases.logIn(email);
     console.log('✅ Utilisateur identifié dans RevenueCat:', email);
   } catch (error) {
