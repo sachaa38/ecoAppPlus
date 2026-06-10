@@ -71,8 +71,11 @@ export default function EnvelopesScreen() {
         {
           text: "Supprimer",
           style: "destructive",
-          onPress: () => {
-            deleteEnvelope(envelope.id);
+          onPress: async () => {
+            const result = await deleteEnvelope(envelope.id);
+            if (result && !result.success) {
+              Alert.alert('Action requise', result.message);
+            }
           },
         },
       ],

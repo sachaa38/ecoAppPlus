@@ -21,8 +21,7 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
   const monthlyBudgets = useBudgetStore(state => state.monthlyBudgets);
   const transactions = useBudgetStore(state => state.transactions);
   const deleteEnvelope = useBudgetStore(state => state.deleteEnvelope);
-  const modifierEnvelope = useBudgetStore(state => state.updateEnvelope)
-  const toggleEnvelopeRollover = useBudgetStore(state => state.toggleEnvelopeRollover);
+const toggleEnvelopeRollover = useBudgetStore(state => state.toggleEnvelopeRollover);
   const deleteExpense = useBudgetStore(state => state.deleteExpense);
   const formatCurrency = useCurrencyFormatter()
   const { navigateToAddExpense, navigateToEditExpense } = useAppNavigation();
@@ -38,6 +37,27 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
   const envelope = currentBudget?.envelopes.find(e => e.id === envelopeId);
 
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
+
+  if (!envelope) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={styles.errorContainer}>
+          <Ionicons name="alert-circle-outline" size={64} color={theme.textLight} />
+          <Text style={[styles.errorText, { color: theme.textSecondary }]}>
+            Enveloppe introuvable
+          </Text>
+          <TouchableOpacity
+            style={[styles.backButton, { backgroundColor: theme.primary }]}
+            onPress={() => navigation.goBack()}
+          >
+            <Text style={[styles.backButtonText, { color: theme.textInverse }]}>
+              Retour
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   // 🔽 AJOUTER CETTE LISTE DE MODES AVANT LES CALCULS DE STATISTIQUES
   const rolloverModes = [
@@ -72,27 +92,6 @@ export default function EnvelopeDetailsScreen({ navigation, route }) {
     ...(showTransactions ? envelopeTransactions.map(t => ({ ...t, _kind: 'transaction' })) : []),
     ...(showBudgets ? envelopeHistory : []),
   ].sort((a, b) => new Date(b.date) - new Date(a.date));
-
-  if (!envelope) {
-    return (
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={64} color={theme.textLight} />
-          <Text style={[styles.errorText, { color: theme.textSecondary }]}>
-            Enveloppe introuvable
-          </Text>
-          <TouchableOpacity 
-            style={[styles.backButton, { backgroundColor: theme.primary }]}
-            onPress={() => navigation.goBack()}
-          >
-            <Text style={[styles.backButtonText, { color: theme.textInverse }]}>
-              Retour
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);

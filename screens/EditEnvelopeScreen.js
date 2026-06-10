@@ -561,8 +561,11 @@ export default function EditEnvelopeScreen({ navigation, route }) {
     }
 
     const updateEnvelope = useBudgetStore.getState().updateEnvelope;
-    await updateEnvelope(envelopeId, name.trim(), selectedEmoji, selectedColor);
-    
+    const result = await updateEnvelope(envelopeId, name.trim(), selectedEmoji, selectedColor);
+    if (result?.success === false) {
+      Alert.alert('Erreur', 'Impossible de modifier l\'enveloppe');
+      return;
+    }
     Alert.alert('Succès', 'Enveloppe modifiée');
     navigation.goBack();
   };
@@ -582,8 +585,12 @@ export default function EditEnvelopeScreen({ navigation, route }) {
           text: 'Supprimer',
           style: 'destructive',
           onPress: async () => {
-            await deleteEnvelope(envelopeId);
-            navigation.goBack();
+            const result = await deleteEnvelope(envelopeId);
+            if (result && !result.success) {
+              Alert.alert('Action requise', result.message);
+            } else {
+              navigation.goBack();
+            }
           },
         },
       ]
