@@ -108,34 +108,38 @@ const toggleEnvelopeRollover = useBudgetStore(state => state.toggleEnvelopeRollo
   const handleDelete = () => {
     if (envelope.isDefault) {
       Alert.alert(
-        'Impossible',
-        'Les enveloppes par défaut ne peuvent pas être supprimées.'
+        ‘Impossible’,
+        ‘Les enveloppes par défaut ne peuvent pas être supprimées.’
       );
       return;
     }
-   Alert.alert(
-      'Supprimer l’enveloppe',
-      `Êtes-vous sûr de vouloir supprimer définitivement l'enveloppe "${envelope.name}" ?`,
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Supprimer',
-          style: 'destructive',
-          onPress: async () => {
-            // On envoie la demande de suppression au store
-            const result = await deleteEnvelope(envelope.id);
 
-            // Si le store dit "success: false" (parce qu'il y a des transactions)
-            if (result && !result.success) {
-              Alert.alert(
-                'Action requise',
-                result.message, // Affichera le message du store : "Impossible de supprimer une enveloppe avec des transactions..."
-                [{ text: 'Compris', style: 'cancel' }]
-              );
-            } else {
-              // Si le store dit que c'est OK, on ferme l'écran
-              navigation.goBack();
-            }
+    // Vérification synchrone des transactions avant d’afficher la confirmation
+    const storeState = useBudgetStore.getState();
+    const monthTxns = storeState.transactions[storeState.currentMonth] || [];
+    const hasTransactions = monthTxns.some(t => t.envelopeId === envelope.id);
+
+    if (hasTransactions) {
+      Alert.alert(
+        ‘Action requise’,
+        "Impossible de supprimer une enveloppe avec des transactions. Supprimez d’abord les transactions.",
+        [{ text: ‘Compris’, style: ‘cancel’ }]
+      );
+      return;
+    }
+
+    Alert.alert(
+      ‘Supprimer l’enveloppe’,
+      `Êtes-vous sûr de vouloir supprimer définitivement l’enveloppe "${envelope.name}" ?`,
+      [
+        { text: ‘Annuler’, style: ‘cancel’ },
+        {
+          text: ‘Supprimer’,
+          style: ‘destructive’,
+          onPress: () => {
+            // On navigue d’abord pour éviter le re-rendu du composant pendant la suppression
+            navigation.goBack();
+            deleteEnvelope(envelope.id);
           },
         },
       ]

@@ -91,7 +91,7 @@ export default function AddEnvelopeScreen({ navigation }) {
         </TouchableOpacity>
       ),
     });
-  }, [name, isFormValid]);
+  }, [name, isFormValid, selectedEmoji, selectedColor]);
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -173,11 +173,7 @@ export default function AddEnvelopeScreen({ navigation }) {
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Choisir une icône
           </Text>
-          <ScrollView
-            horizontal={true}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.scrollGridContainer}
-          >
+          <View style={styles.gridContainer}>
             {EMOJI_OPTIONS.map((emoji, index) => (
               <TouchableOpacity
                 key={`emoji-${index}`}
@@ -197,7 +193,7 @@ export default function AddEnvelopeScreen({ navigation }) {
                 <Text style={styles.emoji}>{emoji}</Text>
               </TouchableOpacity>
             ))}
-          </ScrollView>
+          </View>
         </View>
 
         {/* Couleur */}
@@ -205,11 +201,7 @@ export default function AddEnvelopeScreen({ navigation }) {
           <Text style={[styles.sectionTitle, { color: theme.text }]}>
             Choisir une couleur
           </Text>
-          <ScrollView
-            horizontal={true}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.scrollGridContainer}
-          >
+          <View style={styles.gridContainer}>
             {COLOR_OPTIONS.map((color, index) => (
               <TouchableOpacity
                 key={`color-${index}`}
@@ -225,7 +217,7 @@ export default function AddEnvelopeScreen({ navigation }) {
                 )}
               </TouchableOpacity>
             ))}
-          </ScrollView>
+          </View>
         </View>
 
         <View style={styles.bottomSpacer} />
@@ -340,12 +332,10 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginTop: 8,
   },
-  scrollGridContainer: {
-    flexDirection: 'column',
+  gridContainer: {
+    flexDirection: 'row',
     flexWrap: 'wrap',
-    height: 124,
-    gap: 12,
-    paddingRight: 20,
+    gap: 10,
   },
   emojiButton: {
     width: 56,
